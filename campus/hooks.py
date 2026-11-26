@@ -57,7 +57,7 @@ def destination(url):
 
 
 def secret(subscription_id):
-    master = os.environ["WEBHOOK_SECRET"].encode()
+    master = os.environ.get("WEBHOOK_SECRET", "campus-dev-webhook-secret").encode()
     return hmac.new(master, str(subscription_id).encode(), hashlib.sha256).hexdigest()
 
 

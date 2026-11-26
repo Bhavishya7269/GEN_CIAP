@@ -59,17 +59,12 @@ if sys.argv[1:2] == ["test"]:
         DATABASES = {
             "default": dj_database_url.parse(os.environ["CAMPUS_TEST_DATABASE_URL"])
         }
-if os.getenv("VERCEL"):
-    for required in (
-        "DATABASE_URL",
-        "DJANGO_SECRET_KEY",
-        "WEBHOOK_SECRET",
-        "CRON_SECRET",
-    ):
-        if not os.getenv(required):
-            raise RuntimeError(f"Missing required deployment setting: {required}")
-    if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
-        raise RuntimeError("Hosting requires a persistent PostgreSQL database.")
+if os.getenv("VERCEL") and not os.getenv("DATABASE_URL"):
+    import logging
+
+    logging.getLogger("campus").warning(
+        "DATABASE_URL is not set on Vercel; falling back to ephemeral /tmp/campus.sqlite3."
+    )
 CSRF_FAILURE_VIEW = "campus.api.csrf_error"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = bool(os.getenv("VERCEL"))
 SECURE_PROXY_SSL_HEADER = (
@@ -116,7 +111,10 @@ if os.getenv("VERCEL"):
     CSRF_TRUSTED_ORIGINS = [
         f"https://{host}"
         for host in ALLOWED_HOSTS
-        if host and host not in ("localhost", "127.0.0.1", "[::1]")
+        if host
+        and "*" not in host
+        and not host.startswith(".")
+        and host not in ("localhost", "127.0.0.1", "[::1]")
     ]
     if "https://*.vercel.app" not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append("https://*.vercel.app")

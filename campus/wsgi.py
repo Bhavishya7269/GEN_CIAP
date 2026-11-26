@@ -25,6 +25,6 @@ if os.getenv("VERCEL"):
             from django.core.management import call_command
 
             call_command("migrate", interactive=False)
-            call_command("seed_events", interactive=False)
+            call_command("seed_events")
     except Exception as exc:
         logging.getLogger("campus").warning("Serverless DB bootstrap check: %s", exc)
