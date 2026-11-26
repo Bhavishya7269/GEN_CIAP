@@ -1,0 +1,6 @@
+{{ selector|safe }}{
+  color-scheme:dark;--bg:#17141f;--surface:#221e2c;--ink:#f4f1fb;--muted:#c1bacc;
+  --line:#454051;--primary:#c4acff;--primary-ink:#211536;--tint:#36294d;
+  --success:#a3e8b9;--success-bg:#20392a;--warning:#ffd486;--warning-bg:#44321a;
+  --error:#ffafc0;--error-bg:#442431;--focus:#d5bdff;--shadow:0 10px 30px #0003
+}

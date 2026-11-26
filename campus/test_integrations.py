@@ -226,7 +226,7 @@ class Integrations(TestCase):
         import json
 
         spec = json.loads(b"".join(schema.streaming_content))
-        self.assertEqual(sum(map(len, spec["paths"].values())), 24)
+        self.assertEqual(sum(map(len, spec["paths"].values())), 25)
 
     def test_notification_uses_utc_for_offset_inputs(self):
         from datetime import datetime

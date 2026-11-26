@@ -1,1 +1,9 @@
-{% extends "base.html" %}{% block content %}<h1>Request unsuccessful</h1><p>{{ message }}</p><a href="/">Return to events</a>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Request Unsuccessful{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:34rem;margin:2rem auto;text-align:center;padding:2.5rem">
+  <h1 style="margin-top:0">Request unsuccessful</h1>
+  <p class="muted">{{ message }}</p>
+  <a class="button" href="/">Return to events</a>
+</div>
+{% endblock %}

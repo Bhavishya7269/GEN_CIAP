@@ -1,1 +1,48 @@
-{% extends "base.html" %}{% block content %}<a href="{% url 'detail' event.pk %}">{{ event.title }}</a><h1>Registrants</h1><ul>{% for seat in seats %}<li>{{ seat.student.first_name }} · {{ seat.student.email }}</li>{% empty %}<li>No students registered yet.</li>{% endfor %}</ul><h2>Send an announcement</h2><form class="panel" method="post">{% csrf_token %}{{ form.as_p }}<button>Notify registered students</button></form>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Registrants · {{ event.title }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'detail' event.pk %}">{% include "components/icon.html" with name="arrow-left" %} Back to {{ event.title }}</a>
+
+<div class="page-head">
+  <div>
+    <h1>Registrants &amp; Announcements</h1>
+    <p>{{ event.title }} · {{ event.starts_at|date:"j M Y, H:i" }} UTC</p>
+  </div>
+  <span class="badge">{{ seats|length }} registered</span>
+</div>
+
+<div class="grid">
+  <section class="panel">
+    <h2 style="margin-top:0">Registered Students</h2>
+    {% if seats %}
+    <div class="table-wrap" style="box-shadow:none">
+      <table class="data-table">
+        <thead><tr><th>Name</th><th>Email</th></tr></thead>
+        <tbody>
+          {% for seat in seats %}
+          <tr>
+            <td><strong>{{ seat.student.first_name|default:"Student" }}</strong></td>
+            <td class="muted">{{ seat.student.email }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="feed-item" style="text-align:center;padding:2rem">
+      <p class="muted">No students registered yet.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-top:0">Send an announcement</h2>
+    <p class="muted">Deliver an in-app notice to all students currently registered for this event.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button>Notify registered students</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

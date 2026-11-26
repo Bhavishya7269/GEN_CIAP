@@ -254,6 +254,16 @@ ops = {
         obj(dict(description=STRING, source=STRING)),
         200,
     ),
+    "GenerateImage.post": (
+        "Generate AI cover image for an event",
+        "events:write",
+        None,
+        obj(
+            dict(image_url=STRING, image_alt=STRING, source=STRING, message=STRING),
+            ["image_url", "image_alt", "source"],
+        ),
+        201,
+    ),
 }
 spec = {
     "openapi": "3.1.0",

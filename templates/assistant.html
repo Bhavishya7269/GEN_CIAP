@@ -1,10 +1,98 @@
-{% extends "base.html" %}{% block content %}<h1>Event assistant</h1><section class="panel"><p>Ask about a calendar event or request a seat. A booking requires your confirmation. Use event details only in your question.</p>
-<form id="ask">{% csrf_token %}<label for="question">Your question</label><input id="question" maxlength="800" required placeholder="Where is Campus Code Jam?"><button>Ask</button></form>
-<p id="answer" class="copy" role="status"></p><button hidden id="confirm">Confirm my registration</button></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Event Assistant{% endblock %}
+{% block content %}
+<div class="form-shell" style="margin-inline:auto">
+  <div class="page-head">
+    <div>
+      <h1>Event assistant</h1>
+      <p>Ask about calendar events or request a seat. Bookings always require your explicit confirmation.</p>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="chat-messages" id="chat-log" aria-live="polite">
+      <div class="chat-bubble bot">Hello! Ask me about any event's venue, time, deadline, or seats left. To book a seat, say “Register me for &lt;event title&gt;”.</div>
+    </div>
+
+    <div class="chat-chips">
+      <button type="button" class="chat-chip" data-q="Show events">Show events</button>
+      <button type="button" class="chat-chip" data-q="Where is Campus Code Jam?">Where is Campus Code Jam?</button>
+      <button type="button" class="chat-chip" data-q="Register me for Campus Code Jam">Register for Campus Code Jam</button>
+    </div>
+
+    <div id="confirm-wrap" hidden style="margin-top:.75rem">
+      <button type="button" id="confirm">Confirm my registration</button>
+    </div>
+
+    <form id="ask" class="chat-form">
+      {% csrf_token %}
+      <label class="sr-only" for="question">Your question</label>
+      <input id="question" maxlength="800" required placeholder="Where is Campus Code Jam?">
+      <button id="ask-btn">Ask</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
 {% block scripts %}<script>{% include "client.js" %}
-const ask=document.querySelector('#ask'),answer=document.querySelector('#answer'),confirmButton=document.querySelector('#confirm');let token;
-async function send(payload){ask.querySelector('button').disabled=true;confirmButton.hidden=true;answer.textContent='Checking the calendar…';
-try{const data=await api('ai/chat/','POST',payload);answer.textContent=data.answer;token=data.confirmation;confirmButton.hidden=!token}
-catch(e){answer.textContent=e.message}finally{ask.querySelector('button').disabled=false;ask.querySelector('button').textContent='Ask'}}
-ask.onsubmit=e=>{e.preventDefault();send({message:document.querySelector('#question').value})};
-confirmButton.onclick=()=>send({confirmation:token,confirm:true});</script>{% endblock %}
+const ask=document.querySelector('#ask'),
+      log=document.querySelector('#chat-log'),
+      confirmWrap=document.querySelector('#confirm-wrap'),
+      confirmButton=document.querySelector('#confirm'),
+      askBtn=document.querySelector('#ask-btn');
+let token;
+
+function addBubble(text,role){
+  const d=document.createElement('div');
+  d.className='chat-bubble '+role;
+  d.textContent=text;
+  log.append(d);
+  log.scrollTop=log.scrollHeight;
+  return d;
+}
+
+function addSkeleton(){
+  const d=document.createElement('div');
+  d.className='chat-bubble bot';
+  d.innerHTML='<div class="skeleton-stack" style="margin:0;width:14rem"><div class="skeleton"></div><div class="skeleton" style="width:70%"></div></div>';
+  log.append(d);
+  log.scrollTop=log.scrollHeight;
+  return d;
+}
+
+async function send(payload){
+  askBtn.disabled=true;
+  confirmWrap.hidden=true;
+  const skel=addSkeleton();
+  try{
+    const data=await api('ai/chat/','POST',payload);
+    skel.remove();
+    addBubble(data.answer,'bot');
+    token=data.confirmation;
+    confirmWrap.hidden=!token;
+  }catch(e){
+    skel.remove();
+    addBubble(e.message,'bot');
+  }finally{
+    askBtn.disabled=false;
+  }
+}
+
+ask.onsubmit=e=>{
+  e.preventDefault();
+  const q=document.querySelector('#question');
+  const msg=q.value.trim();
+  if(!msg)return;
+  addBubble(msg,'user');
+  q.value='';
+  send({message:msg});
+};
+
+confirmButton.onclick=()=>{
+  addBubble('Confirming registration…','user');
+  send({confirmation:token,confirm:true});
+};
+
+document.querySelectorAll('#main .chat-chip').forEach(c=>{
+  c.onclick=()=>{addBubble(c.dataset.q,'user');send({message:c.dataset.q});};
+});
+</script>{% endblock %}

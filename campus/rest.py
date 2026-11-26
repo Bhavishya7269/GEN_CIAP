@@ -412,3 +412,50 @@ class Description(Endpoint):
         access(r, "ai:description", staff=True)
         ai_limit(r.user)
         return ok(ai.draft(string(r.data, "keywords", 500)))
+
+
+class GenerateImage(Endpoint):
+    """
+    POST /api/v1/events/{id}/generate-image/
+    Generate and store a cover image for an event using Gemini Imagen.
+    Requires events:write scope (admin only).
+    Free-tier model: imagen-3.0-fast-generate-001
+    Verify at: https://ai.google.dev/gemini-api/docs/image-generation
+    """
+
+    @transaction.atomic
+    def post(self, r, pk):
+        import base64
+
+        access(r, "events:write", staff=True)
+        ai_limit(r.user)
+        event = get_object_or_404(Event, pk=pk)
+        image_bytes, error = ai.generate_event_image(event)
+        if image_bytes:
+            event.image_data = base64.b64encode(image_bytes).decode()
+            event.image_url = f"/events/{pk}/image.png"
+            event.image_alt = (
+                f"AI-generated cover illustration for {event.title} — {event.category}"
+            )
+            event.save(update_fields=["image_data", "image_url", "image_alt"])
+            return ok(
+                {
+                    "image_url": event.image_url,
+                    "image_alt": event.image_alt,
+                    "source": "gemini",
+                },
+                201,
+            )
+        # Fallback: return friendly error; template SVG fallback is used in the UI
+        return ok(
+            {
+                "image_url": "",
+                "image_alt": "",
+                "source": "fallback",
+                "message": (
+                    f"Image generation is currently unavailable ({error}). "
+                    "The event will show a category-themed illustration automatically. "
+                    "You can try again later or upload your own image URL."
+                ),
+            }
+        )

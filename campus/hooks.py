@@ -104,10 +104,14 @@ def public_connection(target):
 
     conn = http.client.HTTPSConnection(target.hostname, timeout=3)
     # Connect to the validated address and verify the original hostname via TLS.
-    with socket.create_connection((addresses[0][4][0], 443), timeout=3) as raw:
+    raw = socket.create_connection((addresses[0][4][0], 443), timeout=3)
+    try:
         conn.sock = ssl.create_default_context().wrap_socket(
             raw, server_hostname=target.hostname
         )
+    except Exception:
+        raw.close()
+        raise
     return conn
 
 

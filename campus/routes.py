@@ -10,6 +10,7 @@ ROUTES = [
     ("events/<int:pk>/registration/", rest.Seat),
     ("events/<int:pk>/registrants/", rest.Registrants),
     ("events/<int:pk>/announcements/", rest.Announce),
+    ("events/<int:pk>/generate-image/", rest.GenerateImage),
     ("me/registrations/", rest.Mine),
     ("notifications/", rest.Notifications),
     ("ai/chat/", rest.Chat),

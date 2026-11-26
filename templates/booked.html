@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Booking Confirmed · {{ event.title }}{% endblock %}
+{% block content %}
+<div class="pass-wrap">
+  <div class="confirm-hero">
+    <div class="confirm-icon">{% include "components/icon.html" with name="check" %}</div>
+    <h1>You're registered!</h1>
+    <p class="muted">Your seat is locked in and a confirmation has been added to your activity feed.</p>
+  </div>
+
+  <article class="event-pass" aria-label="Event registration pass">
+    {% if event.image_url %}
+    <div class="pass-cover">
+      <img src="{{ event.image_url }}" alt="{{ event.image_alt|default:event.title }}" loading="lazy">
+    </div>
+    {% endif %}
+    <div class="pass-main">
+      <div class="pass-top">
+        <span class="badge">{{ event.category }}</span>
+        <span class="badge badge-open">Seat Confirmed</span>
+      </div>
+      <h2>{{ event.title }}</h2>
+      <p class="muted">{{ event.description|truncatewords:28 }}</p>
+      <div class="pass-details">
+        <div>
+          <small>Date &amp; Time</small>
+          <strong>{{ event.starts_at|date:"D, j M Y · H:i" }} UTC</strong>
+        </div>
+        <div>
+          <small>Venue</small>
+          <strong>{{ event.venue }}</strong>
+        </div>
+        <div>
+          <small>Attendee</small>
+          <strong>{{ user.first_name|default:user.email }}</strong>
+        </div>
+        <div>
+          <small>Seats Taken</small>
+          <strong>{{ taken }} of {{ event.capacity }} ({{ remaining }} left)</strong>
+        </div>
+      </div>
+    </div>
+    <div class="pass-stub">
+      <div>
+        <div class="pass-month">{{ event.starts_at|date:"M Y" }}</div>
+        <b>{{ event.starts_at|date:"d" }}</b>
+      </div>
+      <div class="pass-code">PASS #{{ registration.pk|stringformat:"04d" }}</div>
+      <div class="pass-barcode" aria-hidden="true"></div>
+    </div>
+  </article>
+
+  <div class="actions" style="justify-content:center;margin-top:1.75rem">
+    <a class="button" href="{% url 'dashboard' %}">Go to My Activity</a>
+    <a class="button secondary" href="{% url 'detail' event.pk %}">Event Details</a>
+    <a class="button ghost" href="/#events">Browse More Events</a>
+    <form method="post" action="{% url 'withdraw' event.pk %}" onsubmit="return confirm('Cancel your registration for this event?')">
+      {% csrf_token %}
+      <button class="danger">Cancel Registration</button>
+    </form>
+  </div>
+</div>
+
+<!-- Confetti layer -->
+<div id="confetti-layer" aria-hidden="true"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var colours=['#f43f5e','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899','#06b6d4','#a3e635'];
+  var layer=document.getElementById('confetti-layer');
+  if(!layer)return;
+  for(var i=0;i<90;i++){
+    var p=document.createElement('div');
+    p.className='confetti-p';
+    var size=(Math.random()*8+5)+'px';
+    p.style.cssText=[
+      'left:'+(Math.random()*100)+'vw',
+      'width:'+size,
+      'height:'+size,
+      'background:'+colours[Math.floor(Math.random()*colours.length)],
+      'border-radius:'+(Math.random()>0.5?'50%':'2px'),
+      'animation-delay:'+(Math.random()*1.5)+'s',
+      'animation-duration:'+(Math.random()*0.8+1)+'s'
+    ].join(';');
+    layer.appendChild(p);
+  }
+  setTimeout(function(){layer.innerHTML='';},2800);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,19 @@
+<article class="event-card">
+  <div class="cover art-{{ event.category|slugify }}">
+    {% if event.image_url %}<img class="event-cover-img" src="{{ event.image_url }}" alt="{{ event.image_alt|default:event.title }}" loading="lazy">{% endif %}
+    <span class="cover-art" aria-hidden="true"></span>
+    <span class="category-badge">{{ event.category }}</span>
+    <time class="calendar-date" datetime="{{ event.starts_at|date:'c' }}"><span>{{ event.starts_at|date:"M" }}</span><b>{{ event.starts_at|date:"d" }}</b></time>
+    {% if event.availability == "Open" or event.availability == "Filling fast" %}
+    <span class="countdown-chip" aria-label="Time until event"><span data-countdown="{{ event.starts_at|date:'c' }}">…</span> away</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <span class="status status-{{ event.availability|slugify }}">{{ event.availability }}</span>
+    <h3><a href="{% url 'detail' event.pk %}">{{ event.title }}</a></h3>
+    <p class="venue">{% include "components/icon.html" with name="pin" %}{{ event.venue }}</p>
+    <p class="event-time">{{ event.starts_at|date:"D, j M Y · H:i" }} UTC</p>
+    <div class="seat-info"><span>{{ event.remaining }} of {{ event.capacity }} seats left</span><progress aria-label="Seats reserved" value="{{ event.taken }}" max="{{ event.capacity }}"></progress></div>
+    <a class="card-action" href="{% url 'detail' event.pk %}">{% if event.id in registered_ids %}Manage registration{% elif event.availability == "Open" or event.availability == "Filling fast" %}View &amp; register{% else %}View event{% endif %}</a>
+  </div>
+</article>

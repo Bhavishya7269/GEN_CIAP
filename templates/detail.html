@@ -1,6 +1,100 @@
-{% extends "base.html" %}{% block title %}{{ event.title }}{% endblock %}{% block content %}
-<a href="/">All events</a><h1>{{ event.title }}</h1><article class="panel"><span class="category">{{ event.category }}</span><p class="copy">{{ event.description }}</p>
-<dl><dt>Starts</dt><dd>{{ event.starts_at|date:"j F Y, H:i" }} UTC</dd><dt>Venue</dt><dd>{{ event.venue }}</dd><dt>Register by</dt><dd>{{ event.deadline|date:"j F Y, H:i" }} UTC</dd><dt>Seats reserved</dt><dd>{{ taken }} of {{ event.capacity }}</dd></dl>
-{% if event.cancelled %}<strong>Event cancelled</strong>{% elif registered %}<strong>You are registered.</strong>{% elif event.deadline <= now %}Registration closed{% elif taken >= event.capacity %}Event full{% elif user.is_authenticated %}<form method="post" action="{% url 'register' event.pk %}">{% csrf_token %}<button>Register for event</button></form>{% else %}<a href="/login/">Log in to register</a>{% endif %}
-{% if registered %}<form method="post" action="{% url 'withdraw' event.pk %}">{% csrf_token %}<button>Cancel my registration</button></form>{% endif %}</article>
-{% if user.is_staff %}<h2>Organizer tools</h2><div class="actions"><a href="{% url 'roster' event.pk %}">Registrants and announcements</a>{% if not event.cancelled %}<a href="{% url 'edit' event.pk %}">Edit event</a><form method="post" action="{% url 'cancel' event.pk %}" onsubmit="return confirm('Cancel this event for everyone?')">{% csrf_token %}<button>Cancel event</button></form>{% endif %}</div>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% block title %}{{ event.title }}{% endblock %}
+{% block content %}
+<a class="back-link" href="/#events">{% include "components/icon.html" with name="arrow-left" %} Back to all events</a>
+
+<section class="event-banner art-{{ event.category|slugify }}">
+  {% if event.image_url %}<img class="event-banner-img" src="{{ event.image_url }}" alt="{{ event.image_alt|default:event.title }}" loading="lazy">{% endif %}
+  <span class="cover-art" aria-hidden="true"></span>
+  <span class="badge">{{ event.category }}</span>
+  <h1>{{ event.title }}</h1>
+  <div class="event-banner-meta">
+    <span>{% include "components/icon.html" with name="calendar" %} {{ event.starts_at|date:"D, j F Y · H:i" }} UTC</span>
+    <span>{% include "components/icon.html" with name="pin" %} {{ event.venue }}</span>
+    {% if not event.cancelled and event.deadline > now and event.starts_at > now %}
+    <span class="banner-countdown">{% include "components/icon.html" with name="spark" %} <span data-countdown="{{ event.starts_at|date:'c' }}">…</span> to go</span>
+    {% endif %}
+  </div>
+</section>
+
+<div class="detail-layout">
+  <article class="panel">
+    <h2 style="margin-top:0">About this event</h2>
+    <p class="copy">{{ event.description }}</p>
+
+    <div class="meta-grid" style="margin-top:1.5rem">
+      <div class="meta-item">
+        <span>Starts</span>
+        <strong>{{ event.starts_at|date:"j F Y, H:i" }} UTC</strong>
+      </div>
+      <div class="meta-item">
+        <span>Register By</span>
+        <strong>{{ event.deadline|date:"j F Y, H:i" }} UTC</strong>
+      </div>
+      <div class="meta-item">
+        <span>Venue</span>
+        <strong>{{ event.venue }}</strong>
+      </div>
+      <div class="meta-item">
+        <span>Category</span>
+        <strong>{{ event.category }}</strong>
+      </div>
+    </div>
+  </article>
+
+  <aside class="panel">
+    <h2 style="margin-top:0">Registration</h2>
+    <div class="seat-meter">
+      <div style="display:flex;justify-content:space-between;font-size:.92rem">
+        <strong>{{ taken }} of {{ event.capacity }} seats reserved</strong>
+        {% if event.cancelled %}<span class="badge badge-cancelled">Cancelled</span>
+        {% elif registered %}<span class="badge badge-open">Registered</span>
+        {% elif event.deadline <= now or event.starts_at <= now %}<span class="badge badge-closed">Closed</span>
+        {% elif taken >= event.capacity %}<span class="badge badge-full">Full</span>
+        {% else %}<span class="badge badge-open">Open</span>{% endif %}
+      </div>
+      <progress aria-label="Seats reserved" value="{{ taken }}" max="{{ event.capacity }}"></progress>
+    </div>
+
+    {% if event.cancelled %}
+      <p class="notice" style="background:var(--error-bg);color:var(--error)">This event has been cancelled by the organizer.</p>
+    {% elif registered %}
+      <p class="notice" style="background:var(--success-bg);color:var(--success)">You are registered for this event.</p>
+      <div class="actions">
+        <a class="button" href="{% url 'booked' event.pk %}">View My Pass</a>
+        <form method="post" action="{% url 'withdraw' event.pk %}" onsubmit="return confirm('Cancel your registration?')">
+          {% csrf_token %}
+          <button class="danger">Cancel my registration</button>
+        </form>
+      </div>
+    {% elif event.deadline <= now or event.starts_at <= now %}
+      <p class="notice">Registration has closed for this event.</p>
+    {% elif taken >= event.capacity %}
+      <p class="notice" style="background:var(--error-bg);color:var(--error)">All seats have been taken.</p>
+    {% elif user.is_authenticated %}
+      <form method="post" action="{% url 'register' event.pk %}">
+        {% csrf_token %}
+        <button style="width:100%">Register for event</button>
+      </form>
+    {% else %}
+      <a class="button" style="width:100%" href="/login/">Log in to register</a>
+    {% endif %}
+
+    {% if user.is_staff %}
+    <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--line)">
+      <h3 style="margin:0 0 .75rem;font-size:1.1rem">Organizer tools</h3>
+      <div class="actions" style="margin:0">
+        <a class="button sm secondary" href="{% url 'roster' event.pk %}">Registrants &amp; Announcements</a>
+        {% if not event.cancelled %}
+        <a class="button sm ghost" href="{% url 'edit' event.pk %}">Edit event</a>
+        <form method="post" action="{% url 'cancel' event.pk %}" onsubmit="return confirm('Cancel this event for everyone?')">
+          {% csrf_token %}
+          <button class="sm danger">Cancel event</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

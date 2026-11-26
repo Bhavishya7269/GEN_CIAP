@@ -1,0 +1,123 @@
+<div id="campus-chatbot">
+  <button type="button" class="fab-chat" id="fab-chat-toggle" aria-expanded="false" aria-controls="fab-chat-drawer">
+    {% include "components/icon.html" with name="spark" %}
+    <span>Assistant</span>
+  </button>
+
+  <section class="chat-drawer" id="fab-chat-drawer" aria-label="Floating event assistant" hidden>
+    <div class="chat-drawer-head">
+      <strong>{% include "components/icon.html" with name="spark" %} Event Assistant</strong>
+      <button type="button" class="chat-drawer-close" id="fab-chat-close" aria-label="Close assistant">
+        {% include "components/icon.html" with name="close" %}
+      </button>
+    </div>
+    <div class="chat-drawer-body">
+      <div class="chat-messages" id="fab-chat-log" aria-live="polite">
+        <div class="chat-bubble bot">Hi! Ask me about event dates, venues, seats left, or say “Register me for &lt;event&gt;”.</div>
+      </div>
+      <div class="chat-chips">
+        <button type="button" class="chat-chip" data-q="Show events">Show events</button>
+        <button type="button" class="chat-chip" data-q="Where is Campus Code Jam?">Campus Code Jam?</button>
+      </div>
+      <div id="fab-chat-confirm-wrap" hidden>
+        <button type="button" id="fab-chat-confirm" style="width:100%">Confirm my registration</button>
+      </div>
+      <form class="chat-form" id="fab-chat-form">
+        {% csrf_token %}
+        <label class="sr-only" for="fab-chat-input">Ask about an event</label>
+        <input id="fab-chat-input" maxlength="800" required placeholder="Ask about an event…">
+        <button type="submit" id="fab-chat-send">Send</button>
+      </form>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const toggle = document.getElementById('fab-chat-toggle');
+  const drawer = document.getElementById('fab-chat-drawer');
+  const closeBtn = document.getElementById('fab-chat-close');
+  const form = document.getElementById('fab-chat-form');
+  const input = document.getElementById('fab-chat-input');
+  const sendBtn = document.getElementById('fab-chat-send');
+  const log = document.getElementById('fab-chat-log');
+  const confirmWrap = document.getElementById('fab-chat-confirm-wrap');
+  const confirmBtn = document.getElementById('fab-chat-confirm');
+  if (!toggle || !drawer) return;
+
+  let pendingToken = null;
+
+  function setOpen(open) {
+    drawer.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) input.focus();
+  }
+  toggle.onclick = () => setOpen(drawer.hidden);
+  closeBtn.onclick = () => setOpen(false);
+
+  function appendBubble(text, role) {
+    const div = document.createElement('div');
+    div.className = 'chat-bubble ' + role;
+    div.textContent = text;
+    log.append(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function appendSkeleton() {
+    const div = document.createElement('div');
+    div.className = 'chat-bubble bot';
+    div.innerHTML = '<div class="skeleton-stack" style="margin:0;width:12rem"><div class="skeleton"></div><div class="skeleton" style="width:75%"></div></div>';
+    log.append(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  async function postChat(payload) {
+    sendBtn.disabled = true;
+    confirmWrap.hidden = true;
+    const skel = appendSkeleton();
+    try {
+      const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
+      const res = await fetch('/api/v1/ai/chat/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      skel.remove();
+      if (!res.ok) throw new Error(json?.error?.message || 'Request failed');
+      appendBubble(json.data.answer, 'bot');
+      pendingToken = json.data.confirmation || null;
+      confirmWrap.hidden = !pendingToken;
+    } catch (err) {
+      skel.remove();
+      appendBubble(err.message, 'bot');
+    } finally {
+      sendBtn.disabled = false;
+    }
+  }
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const msg = input.value.trim();
+    if (!msg) return;
+    appendBubble(msg, 'user');
+    input.value = '';
+    postChat({message: msg});
+  };
+
+  confirmBtn.onclick = () => {
+    if (!pendingToken) return;
+    appendBubble('Confirming registration…', 'user');
+    postChat({confirmation: pendingToken, confirm: true});
+  };
+
+  drawer.querySelectorAll('.chat-chip').forEach((chip) => {
+    chip.onclick = () => {
+      const q = chip.dataset.q;
+      appendBubble(q, 'user');
+      postChat({message: q});
+    };
+  });
+})();
+</script>

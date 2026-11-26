@@ -1,3 +1,106 @@
-{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}<h1>{{ title }}</h1>{% if form.description %}<section class="panel"><label for="keywords">Description keywords</label><input id="keywords" maxlength="500"><button type="button" id="draft">Draft description</button><p role="status" id="draftStatus"></p></section>{% endif %}<form class="panel" method="post">{% csrf_token %}{{ form.as_p }}<button>{{ title }}</button></form>{% endblock %}
-{% block scripts %}{% if form.description %}<script>{% include "client.js" %}
-document.querySelector('#draft').onclick=async function(){this.disabled=true;const status=document.querySelector('#draftStatus');status.textContent='Drafting…';try{const data=await api('ai/description/','POST',{keywords:document.querySelector('#keywords').value});document.querySelector('#id_description').value=data.description;status.textContent='Review and edit the '+data.source+' draft before saving.'}catch(e){status.textContent=e.message}finally{this.disabled=false}}</script>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="form-shell" style="margin-inline:auto">
+  <div class="page-head">
+    <div>
+      <h1>{{ title }}</h1>
+    </div>
+  </div>
+
+  {% if form.description %}
+  <section class="ai-box" aria-label="AI description helper">
+    <label for="keywords">AI Description Helper (keywords)</label>
+    <p class="muted" style="margin:0 0 .5rem;font-size:.9rem">Enter a few public keywords and let Gemini draft an inclusive event description.</p>
+    <div class="ai-box-row">
+      <input id="keywords" maxlength="500" placeholder="e.g. robotics, beginner workshop, hands-on">
+      <button type="button" id="draft">Draft description</button>
+    </div>
+    <div id="draftSkeleton" class="skeleton-stack" hidden>
+      <div class="skeleton" style="width:92%"></div>
+      <div class="skeleton" style="width:76%"></div>
+    </div>
+    <p role="status" id="draftStatus" class="muted" style="margin:.6rem 0 0;font-size:.9rem"></p>
+  </section>
+  {% endif %}
+
+  {% if event_pk %}
+  <section class="ai-box" aria-label="AI image generator">
+    <label>AI Cover Image</label>
+    <p class="muted" style="margin:0 0 .75rem;font-size:.9rem">Generate a poster-style cover image for this event using Gemini Imagen (free tier). No text, faces or logos in the image.</p>
+    <div id="imgPreview" style="{% if event_image_url %}display:block{% else %}display:none{% endif %};margin-bottom:.75rem">
+      {% if event_image_url %}
+      <img id="imgPreviewTag" src="{{ event_image_url }}" alt="Current event cover" style="width:100%;max-height:200px;object-fit:cover;border-radius:var(--radius);border:2px solid var(--line)">
+      {% else %}
+      <img id="imgPreviewTag" src="" alt="Generated cover preview" style="width:100%;max-height:200px;object-fit:cover;border-radius:var(--radius);border:2px solid var(--line);display:none">
+      {% endif %}
+    </div>
+    <div id="imgSkeleton" class="skeleton-stack" hidden>
+      <div class="skeleton" style="width:100%;height:160px"></div>
+    </div>
+    <div class="ai-box-row">
+      <button type="button" id="genImg">{% if event_image_url %}Regenerate image{% else %}Generate image{% endif %}</button>
+    </div>
+    <p role="status" id="imgStatus" class="muted" style="margin:.6rem 0 0;font-size:.9rem"></p>
+  </section>
+  {% else %}
+  <section class="ai-box" aria-label="AI image generator" style="opacity:.6">
+    <label>AI Cover Image</label>
+    <p class="muted" style="margin:0;font-size:.9rem">Save the event first, then use <strong>Edit</strong> to generate a cover image.</p>
+  </section>
+  {% endif %}
+
+  <form class="panel" method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions" style="margin-bottom:0">
+      <button>{{ title }}</button>
+      <a class="button ghost" href="/">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>{% include "client.js" %}
+{% if form.description %}
+document.querySelector('#draft').onclick=async function(){
+  this.disabled=true;
+  const status=document.querySelector('#draftStatus');
+  const skel=document.querySelector('#draftSkeleton');
+  skel.hidden=false;
+  status.textContent='Drafting…';
+  try{
+    const data=await api('ai/description/','POST',{keywords:document.querySelector('#keywords').value});
+    document.querySelector('#id_description').value=data.description;
+    status.textContent='Review and edit the '+data.source+' draft before saving.';
+  }catch(e){status.textContent=e.message}
+  finally{skel.hidden=true;this.disabled=false}
+};
+{% endif %}
+{% if event_pk %}
+document.querySelector('#genImg').onclick=async function(){
+  this.disabled=true;
+  const status=document.querySelector('#imgStatus');
+  const skel=document.querySelector('#imgSkeleton');
+  const preview=document.querySelector('#imgPreview');
+  const previewImg=document.querySelector('#imgPreviewTag');
+  skel.hidden=false;
+  preview.style.display='none';
+  status.textContent='Generating image… (may take up to 20 s)';
+  try{
+    const data=await api('events/{{ event_pk }}/generate-image/','POST',{});
+    if(data.source==='gemini'&&data.image_url){
+      previewImg.src=data.image_url+'?t='+Date.now();
+      previewImg.style.display='block';
+      preview.style.display='block';
+      status.textContent='Image generated! It will appear on the event card once you save.';
+      this.textContent='Regenerate image';
+    } else {
+      status.textContent=data.message||'Image generation is currently unavailable. The event will show a category illustration automatically.';
+    }
+  }catch(e){status.textContent='Could not generate image: '+e.message+'. The event will show a category illustration automatically.'}
+  finally{skel.hidden=true;this.disabled=false}
+};
+{% endif %}
+</script>
+{% endblock %}

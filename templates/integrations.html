@@ -1,16 +1,117 @@
-{% extends "base.html" %}{% block content %}<h1>Integrations</h1><div class="grid"><section class="panel"><h2>Application keys</h2><form id="keys">{% csrf_token %}<label>Name<input name="name" required maxlength="100"></label><fieldset><legend>Permissions</legend>{% for scope in scopes %}<label><input type="checkbox" name="scopes" value="{{scope}}"> {{scope}}</label>{% endfor %}</fieldset><button>Create key</button></form><div id="keyList"></div></section>
-<section class="panel"><h2>Webhooks</h2><form id="hooks"><label>Callback URL<input name="url" type="url" required></label><fieldset><legend>Updates</legend>{% for t in topics %}<label><input type="checkbox" name="events" value="{{t}}"> {{t}}</label>{% endfor %}</fieldset><button>Create subscription</button></form><div id="hookList"></div></section></div><p id="output" class="copy notice" tabindex="-1" role="status"></p>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Integrations{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Integrations</h1>
+    <p>Issue scoped API keys and manage signed webhook subscriptions.</p>
+  </div>
+  <a class="button secondary" href="/api/v1/openapi.json" target="_blank" rel="noopener">OpenAPI Spec (JSON)</a>
+</div>
+
+<p id="output" class="copy notice" tabindex="-1" role="status" hidden></p>
+
+<div class="grid">
+  <section class="panel">
+    <h2 style="margin-top:0">Application keys</h2>
+    <form id="keys">
+      {% csrf_token %}
+      <label>Key Name<input name="name" required maxlength="100" placeholder="e.g. Faculty Portal"></label>
+      <fieldset>
+        <legend>Permissions</legend>
+        {% for scope in scopes %}<label><input type="checkbox" name="scopes" value="{{scope}}"> {{scope}}</label>{% endfor %}
+      </fieldset>
+      <button>Create key</button>
+    </form>
+    <h3 style="margin:1.5rem 0 .5rem">Issued Keys</h3>
+    <div id="keyList">
+      <div class="skeleton-stack"><div class="skeleton" style="height:2.4rem"></div><div class="skeleton" style="height:2.4rem"></div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-top:0">Webhooks</h2>
+    <form id="hooks">
+      <label>Callback URL<input name="url" type="url" required placeholder="https://receiver.example/events"></label>
+      <fieldset>
+        <legend>Subscribed Events</legend>
+        {% for t in topics %}<label><input type="checkbox" name="events" value="{{t}}"> {{t}}</label>{% endfor %}
+      </fieldset>
+      <button>Create subscription</button>
+    </form>
+    <h3 style="margin:1.5rem 0 .5rem">Active Subscriptions</h3>
+    <div id="hookList">
+      <div class="skeleton-stack"><div class="skeleton" style="height:2.4rem"></div><div class="skeleton" style="height:2.4rem"></div></div>
+    </div>
+  </section>
+</div>
+{% endblock %}
 {% block scripts %}<script>{% include "client.js" %}
 const out=document.querySelector('#output');
-function show(text){out.textContent=text;out.focus()}
-async function action(path,method,data){show('Working…');try{const result=await api(path,method,data);show(result?.key||result?.signing_secret?'Copy this secret now: '+(result.key||result.signing_secret):JSON.stringify(result??'Completed',null,2));await refresh()}catch(e){show(e.message)}}
-for(const [id,path,field] of [['keys','keys/','scopes'],['hooks','webhooks/','events']]){const form=document.getElementById(id);form.onsubmit=async e=>{e.preventDefault();const data=new FormData(form);await action(path,'POST',{...Object.fromEntries(data),[field]:data.getAll(field)});form.querySelector('button').textContent=id==='keys'?'Create key':'Create subscription'}}
-function add(node,label,handler){const b=document.createElement('button');b.textContent=label;b.onclick=handler;node.append(' ',b)}
-async function refresh(){for(const [id,path] of [['keyList','keys/'],['hookList','webhooks/']]){const root=document.getElementById(id);root.replaceChildren();let n=1,rows;
-do{rows=await api(path+'?page='+n++);for(const item of rows){const p=document.createElement('p');p.textContent=item.name?item.name+' · '+item.status:item.url;const url=path+item.id+'/';
-if(item.status==='active')add(p,'Rotate',()=>action(url+'rotate/','POST',{}));
-if(!item.status){add(p,'Test',()=>action(url+'test/','POST',{}));add(p,'Logs',()=>action(url+'logs/','GET'))}
-if(item.status!=='revoked')add(p,item.name?'Revoke':'Delete',()=>action(url,'DELETE'));root.append(p)}}
-while(rows.length===12 && await hasNext(path,n))}}
+function show(text){out.hidden=false;out.textContent=text;out.focus()}
+async function action(path,method,data){
+  show('Working…');
+  try{
+    const result=await api(path,method,data);
+    show(result?.key||result?.signing_secret?'Copy this secret now (shown once): '+(result.key||result.signing_secret):JSON.stringify(result??'Completed',null,2));
+    await refresh();
+  }catch(e){show(e.message)}
+}
+for(const [id,path,field] of [['keys','keys/','scopes'],['hooks','webhooks/','events']]){
+  const form=document.getElementById(id);
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const data=new FormData(form);
+    await action(path,'POST',{...Object.fromEntries(data),[field]:data.getAll(field)});
+  };
+}
+function add(node,label,cls,handler){
+  const b=document.createElement('button');
+  b.type='button';b.className='button sm '+cls;b.textContent=label;b.onclick=handler;node.append(b);
+}
+async function refresh(){
+  for(const [id,path] of [['keyList','keys/'],['hookList','webhooks/']]){
+    const root=document.getElementById(id);
+    root.replaceChildren();
+    let n=1,rows,count=0;
+    do{
+      rows=await api(path+'?page='+n++);
+      for(const item of rows){
+        count++;
+        const card=document.createElement('div');
+        card.className='feed-item';
+        const head=document.createElement('div');
+        head.className='feed-item-head';
+        const title=document.createElement('strong');
+        title.textContent=item.name||item.url;
+        head.append(title);
+        if(item.status){
+          const badge=document.createElement('span');
+          badge.className='badge badge-'+item.status;
+          badge.textContent=item.status;
+          head.append(badge);
+        }
+        card.append(head);
+        const actions=document.createElement('div');
+        actions.className='row-actions';
+        const url=path+item.id+'/';
+        if(item.status==='active') add(actions,'Rotate','secondary',()=>action(url+'rotate/','POST',{}));
+        if(!item.status){
+          add(actions,'Test','secondary',()=>action(url+'test/','POST',{}));
+          add(actions,'Logs','ghost',()=>action(url+'logs/','GET'));
+        }
+        if(item.status!=='revoked') add(actions,item.name?'Revoke':'Delete','danger',()=>action(url,'DELETE'));
+        card.append(actions);
+        root.append(card);
+      }
+    }while(rows.length===12 && await hasNext(path,n));
+    if(!count){
+      const empty=document.createElement('p');
+      empty.className='muted';empty.textContent='None configured yet.';
+      root.append(empty);
+    }
+  }
+}
 async function hasNext(path,n){try{await api(path+'?page='+n);return true}catch{return false}}
-refresh().catch(e=>show(e.message))</script>{% endblock %}
+refresh().catch(e=>show(e.message));
+</script>{% endblock %}

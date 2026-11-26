@@ -19,6 +19,11 @@ class Event(models.Model):
     capacity = models.PositiveIntegerField()
     cancelled = models.BooleanField(default=False)
     seed_slug = models.CharField(max_length=40, null=True, unique=True)
+    # Cover image: image_url is a path (/events/{pk}/image.png) or external https:// URL.
+    # image_data stores the raw image bytes as base64 (PNG or SVG). Empty = use template fallback.
+    image_url = models.CharField(max_length=500, blank=True, default="")
+    image_alt = models.CharField(max_length=300, blank=True, default="")
+    image_data = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["starts_at", "id"]

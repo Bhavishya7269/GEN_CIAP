@@ -1,2 +1,57 @@
-{% extends "base.html" %}{% block content %}<h1>My activity</h1><div class="grid"><section class="panel"><h2>My registrations</h2><ul>{% for seat in seats %}<li><a href="{% url 'detail' seat.event_id %}">{{ seat.event.title }}</a> · {% if seat.event.cancelled %}Cancelled{% else %}{{ seat.event.starts_at|date:"j M Y, H:i" }} UTC{% endif %}</li>{% empty %}<li>No registrations yet. <a href="/">Browse events</a></li>{% endfor %}</ul></section>
-<section class="panel"><h2>Notifications</h2>{% for notice in notices %}<p>{{ notice.message }}<br><small>{{ notice.created_at|date:"j M Y, H:i" }} UTC · <a href="{% url 'detail' notice.event_id %}">View event</a></small></p>{% empty %}<p>No notifications yet.</p>{% endfor %}</section></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}My Activity{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>My activity</h1>
+    <p>Track your upcoming event passes and notifications.</p>
+  </div>
+  <a class="button secondary" href="/#events">Discover more events</a>
+</div>
+
+<div class="grid">
+  <section class="panel">
+    <h2 style="margin-top:0">My registrations</h2>
+    <div class="feed-list">
+      {% for seat in seats %}
+      <div class="feed-item">
+        <div class="feed-item-head">
+          <strong><a href="{% url 'detail' seat.event_id %}">{{ seat.event.title }}</a></strong>
+          {% if seat.event.cancelled %}
+          <span class="badge badge-cancelled">Cancelled</span>
+          {% else %}
+          <span class="badge badge-open">Confirmed</span>
+          {% endif %}
+        </div>
+        <p class="muted" style="font-size:.9rem">{{ seat.event.venue }} · {{ seat.event.starts_at|date:"j M Y, H:i" }} UTC</p>
+        <div class="actions" style="margin:.6rem 0 0">
+          <a class="button sm secondary" href="{% url 'booked' seat.event_id %}">View Pass</a>
+          <a class="button sm ghost" href="{% url 'detail' seat.event_id %}">Event Page</a>
+        </div>
+      </div>
+      {% empty %}
+      <div class="feed-item" style="text-align:center;padding:2rem">
+        <p class="muted">No registrations yet.</p>
+        <a class="button sm" href="/#events">Browse events</a>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-top:0">Notifications</h2>
+    <div class="feed-list">
+      {% for notice in notices %}
+      <div class="feed-item">
+        <p style="margin-top:0">{{ notice.message }}</p>
+        <small>{{ notice.created_at|date:"j M Y, H:i" }} UTC · <a href="{% url 'detail' notice.event_id %}">View event</a></small>
+      </div>
+      {% empty %}
+      <div class="feed-item" style="text-align:center;padding:2rem">
+        <p class="muted">No notifications yet. Confirmations, updates, and reminders will appear here.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -61,12 +61,15 @@ Generate each new production secret independently with `python -c "import secret
 ### Enable Gemini
 
 1. In [Google AI Studio API keys](https://aistudio.google.com/api-keys), create or select a **new project dedicated to this app**. Generate its own free-tier key. Avoid linking an existing billed project.
-2. Set GEMINI_API_KEY in the project's private environment, then restart the server. Use gemini-3.1-flash-lite. Google lists free standard text input and output under [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite). Check the model's availability for your project in AI Studio.
-3. Ask the assistant where an existing event takes place. On the organizer form, generate a draft and check the reported source. The app calls Google's official generateContent REST endpoint directly with the x-goog-api-key header and an eight-second timeout (15 seconds for editable drafts).
+2. Set GEMINI_API_KEY in the project's private environment, then restart the server.
+   - **Text generation**: `gemini-2.0-flash-lite` (default, free tier).
+   - **Image generation**: `imagen-3.0-fast-generate-001` (free tier, called directly via official Google REST API). Verify image generation documentation and model availability at [Google AI Image Generation](https://ai.google.dev/gemini-api/docs/image-generation).
+3. Ask the assistant where an existing event takes place. On the organizer form, generate an AI draft description or an AI cover image and check the reported source. The app calls Google's official REST endpoints directly with the `x-goog-api-key` header and sensible timeouts (8s for chat/notice, 15s for draft descriptions, 20s for image generation).
+4. **Fallback guarantee**: If Gemini hits a 429 rate limit, times out, or has no API key configured, the system automatically falls back to deterministic local templates and category-themed SVG poster illustrations so no broken image or empty text is ever shown.
 
 ## API
 
-The [OpenAPI 3.1 contract](docs/openapi.json) covers all 24 operations, authentication, request and response schemas, scopes and status codes. It is also served at `/api/v1/openapi.json`. Import the file into Swagger Editor or Postman. To regenerate after changing the API, run `python scripts/export_openapi.py`.
+The [OpenAPI 3.1 contract](docs/openapi.json) covers all 25 operations, authentication, request and response schemas, scopes and status codes. It is also served at `/api/v1/openapi.json`, and an interactive Swagger UI is available directly in the browser at `/api/v1/docs/`. To regenerate after changing the API, run `python scripts/export_openapi.py`.
 
 Public reads require no credential. A supplied invalid key always fails. For external integrations an organizer opens **Integrations**, selects scopes and creates a named key. Copy the displayed value once. Store it as a secret in the calling application. Only its SHA-256 digest is persisted. Rotation immediately invalidates the old value. The dashboard supports revocation, and the list API exposes status, scopes, creation and last use. Key administration and chat require a web session. Session writes require the CSRF cookie and X-CSRFToken header. A supplied X-API-Key takes precedence over cookies.
 
@@ -78,6 +81,8 @@ curl "$BASE/events/?q=design&page=1"
 curl -H "X-API-Key: $CAMPUS_KEY" "$BASE/me/registrations/"
 curl -X POST -H "X-API-Key: $CAMPUS_KEY" "$BASE/events/1/registration/"
 curl -X DELETE -H "X-API-Key: $CAMPUS_KEY" "$BASE/events/1/registration/"
+# Admin AI cover image generation (requires events:write scope or staff session)
+curl -X POST -H "X-API-Key: $CAMPUS_KEY" "$BASE/events/1/generate-image/"
 ```
 
 Use registration:read and registration:write for these examples. All URLs use trailing slashes except openapi.json. List responses contain data, error and meta with page, pages and total; page size is 12. Success data is an object or array. Errors use `{"data":null,"error":{"message":"..."}}`; validation may provide field-specific detail.

@@ -7,12 +7,15 @@ from .jobs import scheduled
 urlpatterns = [
     path("", v.home, name="home"),
     path("events/<int:pk>/", v.detail, name="detail"),
+    path("events/<int:pk>/image.png", api.image_serve, name="event_image"),
     path("signup/", v.account, {"mode": "signup"}, name="signup"),
     path("login/", v.account, {"mode": "login"}, name="login"),
     path("logout/", v.logout, name="logout"),
     path("me/", v.dashboard, name="dashboard"),
     path("events/<int:pk>/register/", v.seat, name="register"),
+    path("events/<int:pk>/booked/", v.booked, name="booked"),
     path("events/<int:pk>/withdraw/", v.seat, {"cancel": True}, name="withdraw"),
+    path("organizer/", v.organizer_dashboard, name="organizer_dashboard"),
     path("organizer/new/", v.edit, name="new"),
     path("organizer/<int:pk>/edit/", v.edit, name="edit"),
     path("organizer/<int:pk>/cancel/", v.cancel_event, name="cancel"),
@@ -27,6 +30,7 @@ urlpatterns += [
     path("internal/maintenance/", scheduled),
 ]
 urlpatterns.append(path("api/v1/openapi.json", api.schema))
+urlpatterns.append(path("api/v1/docs/", api.swagger_ui))
 
 
 def not_found(request, exception):

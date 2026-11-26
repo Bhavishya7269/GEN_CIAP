@@ -96,10 +96,16 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "campus.rest.errors",
 }
 if os.getenv("VERCEL"):
-    ALLOWED_HOSTS += [
+    vercel_hosts = [
         os.environ[k]
         for k in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL")
         if os.getenv(k)
+    ]
+    ALLOWED_HOSTS += vercel_hosts
+    CSRF_TRUSTED_ORIGINS = [
+        f"https://{host}"
+        for host in ALLOWED_HOSTS
+        if host and host not in ("localhost", "127.0.0.1", "[::1]")
     ]
 
 WSGI_APPLICATION = "campus.wsgi.application"

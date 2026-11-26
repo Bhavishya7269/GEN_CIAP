@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -29,11 +31,59 @@ def catalogue(request):
 
 
 def home(request):
-    page = Paginator(catalogue(request), 12).get_page(request.GET.get("page"))
+    now = timezone.now()
+    week_end = (now + timedelta(days=7 - now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    events = catalogue(request)
+    category = request.GET.get("category", "").strip()
+    if category:
+        events = events.filter(category=category)
+    page = Paginator(events, 12).get_page(request.GET.get("page"))
+    for event in page:
+        event.remaining = max(0, event.capacity - event.taken)
+        if event.cancelled:
+            event.availability = "Cancelled"
+        elif event.deadline <= now or event.starts_at <= now:
+            event.availability = "Closed"
+        elif not event.remaining:
+            event.availability = "Full"
+        elif event.remaining * 5 <= event.capacity:
+            event.availability = "Filling fast"
+        else:
+            event.availability = "Open"
+
+    stats = Event.objects.aggregate(
+        total=Count("id", distinct=True),
+        registrations=Count("registrations"),
+        this_week=Count(
+            "id",
+            distinct=True,
+            filter=Q(cancelled=False, starts_at__gte=now, starts_at__lt=week_end),
+        ),
+    )
     return render(
         request,
         "home.html",
-        {"page": page, "q": request.GET.get("q", ""), "now": timezone.now()},
+        {
+            "page": page,
+            "q": request.GET.get("q", ""),
+            "category": category,
+            "categories": Event.objects.order_by("category")
+            .values_list("category", flat=True)
+            .distinct(),
+            "featured": Event.objects.filter(cancelled=False, starts_at__gte=now)
+            .order_by("starts_at", "id")
+            .first(),
+            "registered_ids": set(
+                request.user.registration_set.filter(
+                    event__in=page.object_list
+                ).values_list("event_id", flat=True)
+            )
+            if request.user.is_authenticated
+            else set(),
+            "stats": stats,
+        },
     )
 
 
@@ -105,12 +155,33 @@ def logout(request):
 def seat(request, pk, cancel=False):
     try:
         change_seat(pk, request.user, cancel)
-        messages.success(
-            request, "Registration cancelled." if cancel else "Your seat is confirmed."
-        )
+        if not cancel:
+            messages.success(request, "Your seat is confirmed.")
+            return redirect("booked", pk=pk)
+        messages.success(request, "Registration cancelled.")
     except Conflict as error:
         messages.error(request, str(error))
     return redirect("detail", pk=pk)
+
+
+@login_required
+def booked(request, pk):
+    event = get_object_or_404(Event, pk=pk)
+    registration = Registration.objects.filter(event=event, student=request.user).first()
+    if not registration:
+        messages.info(request, "You do not have an active registration for this event.")
+        return redirect("detail", pk=pk)
+    taken = event.registrations.count()
+    return render(
+        request,
+        "booked.html",
+        {
+            "event": event,
+            "registration": registration,
+            "taken": taken,
+            "remaining": max(0, event.capacity - taken),
+        },
+    )
 
 
 @login_required
@@ -135,6 +206,54 @@ def staff(request):
 
 
 @login_required
+def organizer_dashboard(request):
+    staff(request)
+    now = timezone.now()
+    events = list(
+        Event.objects.annotate(taken=Count("registrations")).order_by("starts_at", "id")
+    )
+    total_capacity = 0
+    total_registrations = 0
+    active_events = 0
+    cancelled_events = 0
+    for event in events:
+        event.remaining = max(0, event.capacity - event.taken)
+        total_capacity += event.capacity
+        total_registrations += event.taken
+        if event.cancelled:
+            cancelled_events += 1
+            event.availability = "Cancelled"
+        elif event.deadline <= now or event.starts_at <= now:
+            event.availability = "Closed"
+        elif not event.remaining:
+            active_events += 1
+            event.availability = "Full"
+        elif event.remaining * 5 <= event.capacity:
+            active_events += 1
+            event.availability = "Filling fast"
+        else:
+            active_events += 1
+            event.availability = "Open"
+    utilization = (
+        round((total_registrations / total_capacity) * 100) if total_capacity else 0
+    )
+    return render(
+        request,
+        "organizer_dashboard.html",
+        {
+            "events": events,
+            "stats": {
+                "total_events": len(events),
+                "active_events": active_events,
+                "cancelled_events": cancelled_events,
+                "total_registrations": total_registrations,
+                "utilization": utilization,
+            },
+        },
+    )
+
+
+@login_required
 @transaction.atomic
 def edit(request, pk=None):
     staff(request)
@@ -152,7 +271,12 @@ def edit(request, pk=None):
     return render(
         request,
         "form.html",
-        {"form": form, "title": "Edit event" if pk else "Create event"},
+        {
+            "form": form,
+            "title": "Edit event" if pk else "Create event",
+            "event_pk": pk,
+            "event_image_url": event.image_url if event else "",
+        },
     )
 
 

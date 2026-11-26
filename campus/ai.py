@@ -1,5 +1,6 @@
 """Gemini proposes structured actions. Only server code reads facts and books seats."""
 
+import base64
 import json
 import os
 import re
@@ -33,14 +34,12 @@ def gemini(instruction, text, tools=None, timeout=8):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return {}
-    model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash-lite")
     body = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [{"text": text}]}],
         "generationConfig": {"temperature": 0.1, "maxOutputTokens": 800},
     }
-    if model == "gemini-3.1-flash-lite":
-        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
     if tools:
         body.update(
             tools=[{"functionDeclarations": tools}],
@@ -91,7 +90,7 @@ def chat(user, message):
     records = list(
         Event.objects.annotate(reserved=Count("registrations"))
         .order_by("starts_at", "id")
-        .values("id", *FIELDS[:-1], "cancelled", "reserved")
+        .values("id", *FIELDS[:-1], "cancelled", "reserved", "image_url", "image_alt")
     )
     by_id = {r["id"]: r for r in records}
     tools = [
@@ -243,8 +242,6 @@ def notice(kind, event):
         "cancellation": ["The event has been cancelled", "This event is cancelled"],
     }
     choices = openings[kind]
-    # Gemini composes a complete message using bounded clauses and slots. Only
-    # validated templates are rendered; all event facts come from the database.
     layouts = [
         "{opening}: {title}, {date} UTC, {venue}.",
         "{opening}. {title} · {venue} · {date} UTC.",
@@ -274,3 +271,71 @@ def notice(kind, event):
     return template.format(
         title=event.title, venue=event.venue, date=start.strftime("%d %b %Y at %H:%M")
     )
+
+
+# ---------------------------------------------------------------------------
+# AI Event Image Generation
+# ---------------------------------------------------------------------------
+# Free-tier model: imagen-3.0-fast-generate-001
+# Verify availability at: https://ai.google.dev/gemini-api/docs/image-generation
+# ---------------------------------------------------------------------------
+
+_IMAGEN_MODEL = "imagen-3.0-fast-generate-001"
+_IMAGEN_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    f"{_IMAGEN_MODEL}:generateImages"
+)
+
+
+def generate_event_image(event):
+    """
+    Generate a poster-style cover image for an event using the Gemini Imagen API.
+
+    Returns (image_bytes: bytes | None, error_message: str | None).
+    image_bytes is a raw PNG; error_message is None on success.
+
+    Safety rules applied in the prompt:
+    - No text, words, or letters inside the image
+    - No real people's faces
+    - No logos or copyrighted characters
+    - No personal data from the student record
+    - person_generation set to DONT_ALLOW
+    """
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        return None, "GEMINI_API_KEY not configured."
+
+    # Build a safe, public prompt using only event metadata
+    description_excerpt = safe_text(event.description[:200]).strip()
+    prompt = (
+        f"Vibrant, modern poster-style illustration for a university campus event. "
+        f"Category: {event.category}. "
+        f"Visual mood and theme inspired by: {description_excerpt}. "
+        f"Style: festival poster art, abstract geometric shapes, bold gradient colors, "
+        f"dynamic composition, celebration and campus energy. "
+        f"Important: NO text, NO words, NO letters, NO logos, NO brand marks, "
+        f"NO real people's faces, NO copyrighted characters, NO violence, "
+        f"NO offensive content. Abstract art only. "
+        f"Horizontal format, vibrant and welcoming."
+    )
+
+    body = {
+        "prompt": prompt,
+        "number_of_images": 1,
+        "aspect_ratio": "16:9",
+        "safety_filter_level": "BLOCK_LOW_AND_ABOVE",
+        "person_generation": "DONT_ALLOW",
+    }
+
+    try:
+        req = Request(
+            _IMAGEN_URL,
+            json.dumps(body).encode(),
+            {"Content-Type": "application/json", "x-goog-api-key": key},
+        )
+        with urlopen(req, timeout=20) as response:
+            data = json.load(response)
+            img_b64 = data["generatedImages"][0]["image"]["imageBytes"]
+            return base64.b64decode(img_b64), None
+    except (OSError, URLError, ValueError, KeyError, IndexError, TypeError) as exc:
+        return None, str(exc)

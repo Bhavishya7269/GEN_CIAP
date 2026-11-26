@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Organizer Hub{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Organizer Hub</h1>
+    <p>Monitor event capacity, manage rosters, and send announcements.</p>
+  </div>
+  <div class="actions" style="margin:0">
+    <a class="button secondary" href="/integrations/">API Keys &amp; Webhooks</a>
+    <a class="button" href="{% url 'new' %}">Create Event</a>
+  </div>
+</div>
+
+<section class="admin-stats" aria-label="Organizer statistics">
+  <div class="stat-card"><span>Total Events</span><strong>{{ stats.total_events }}</strong></div>
+  <div class="stat-card"><span>Active Upcoming</span><strong>{{ stats.active_events }}</strong></div>
+  <div class="stat-card"><span>Total Registrations</span><strong>{{ stats.total_registrations }}</strong></div>
+  <div class="stat-card"><span>Seat Utilization</span><strong>{{ stats.utilization }}%</strong></div>
+</section>
+
+{% if events %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Event</th>
+        <th>Category</th>
+        <th>Starts (UTC)</th>
+        <th>Status</th>
+        <th>Seats</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>
+          <strong><a href="{% url 'detail' event.pk %}">{{ event.title }}</a></strong><br>
+          <small class="muted">{{ event.venue }}</small>
+        </td>
+        <td><span class="badge">{{ event.category }}</span></td>
+        <td>{{ event.starts_at|date:"j M Y, H:i" }}</td>
+        <td><span class="badge badge-{{ event.availability|slugify }}">{{ event.availability }}</span></td>
+        <td>
+          <strong>{{ event.taken }}/{{ event.capacity }}</strong>
+          <small class="muted">({{ event.remaining }} left)</small>
+        </td>
+        <td>
+          <div class="row-actions">
+            <a class="button sm secondary" href="{% url 'roster' event.pk %}">Roster</a>
+            {% if not event.cancelled %}
+            <a class="button sm ghost" href="{% url 'edit' event.pk %}">Edit</a>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="panel" style="text-align:center;padding:2.5rem">
+  <h3>No events published yet</h3>
+  <p class="muted">Create your first campus event or run the seed command.</p>
+  <a class="button" href="{% url 'new' %}">Create Event</a>
+</div>
+{% endif %}
+{% endblock %}
