@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}<h1>Event assistant</h1><section class="panel"><p>Ask about a calendar event or request a seat. A booking requires your confirmation. Use event details only in your question.</p>
+<form id="ask">{% csrf_token %}<label for="question">Your question</label><input id="question" maxlength="800" required placeholder="Where is Campus Code Jam?"><button>Ask</button></form>
+<p id="answer" class="copy" role="status"></p><button hidden id="confirm">Confirm my registration</button></section>{% endblock %}
+{% block scripts %}<script>{% include "client.js" %}
+const ask=document.querySelector('#ask'),answer=document.querySelector('#answer'),confirmButton=document.querySelector('#confirm');let token;
+async function send(payload){ask.querySelector('button').disabled=true;confirmButton.hidden=true;answer.textContent='Checking the calendar…';
+try{const data=await api('ai/chat/','POST',payload);answer.textContent=data.answer;token=data.confirmation;confirmButton.hidden=!token}
+catch(e){answer.textContent=e.message}finally{ask.querySelector('button').disabled=false;ask.querySelector('button').textContent='Ask'}}
+ask.onsubmit=e=>{e.preventDefault();send({message:document.querySelector('#question').value})};
+confirmButton.onclick=()=>send({confirmation:token,confirm:true});</script>{% endblock %}

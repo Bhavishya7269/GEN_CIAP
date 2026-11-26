@@ -1,0 +1,106 @@
+import os
+import sys
+from pathlib import Path
+
+import dj_database_url
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env", override=True)
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ROOT_URLCONF = "campus.urls"
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.staticfiles",
+    "campus",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+DATABASES = {
+    "default": dj_database_url.parse(os.environ["DATABASE_URL"])
+    if os.getenv("DATABASE_URL")
+    else {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "campus.sqlite3",
+        "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 10},
+    }
+}
+# A normal test run is isolated even when the local .env points to Neon.
+if sys.argv[1:2] == ["test"]:
+    os.environ["GEMINI_API_KEY"] = ""
+    if not os.getenv("CAMPUS_TEST_DATABASE_URL"):
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": ":memory:",
+                "OPTIONS": {"transaction_mode": "IMMEDIATE"},
+            }
+        }
+    else:
+        DATABASES = {
+            "default": dj_database_url.parse(os.environ["CAMPUS_TEST_DATABASE_URL"])
+        }
+if os.getenv("VERCEL"):
+    for required in (
+        "DATABASE_URL",
+        "DJANGO_SECRET_KEY",
+        "WEBHOOK_SECRET",
+        "CRON_SECRET",
+    ):
+        if not os.getenv(required):
+            raise RuntimeError(f"Missing required deployment setting: {required}")
+    if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+        raise RuntimeError("Hosting requires a persistent PostgreSQL database.")
+CSRF_FAILURE_VIEW = "campus.api.csrf_error"
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = bool(os.getenv("VERCEL"))
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if os.getenv("VERCEL") else None
+)
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+    }
+]
+TIME_ZONE = "UTC"
+USE_TZ = True
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+STATIC_URL = "/static/"
+STATICFILES_DIRS = []
+STATIC_ROOT = BASE_DIR / "staticfiles"
+INSTALLED_APPS.append("django.contrib.messages")
+MIDDLEWARE.append("django.contrib.messages.middleware.MessageMiddleware")
+MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
+TEMPLATES[0]["OPTIONS"] = {
+    "context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]
+}
+LOGIN_URL = "/login/"
+INSTALLED_APPS.append("rest_framework")
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "EXCEPTION_HANDLER": "campus.rest.errors",
+}
+if os.getenv("VERCEL"):
+    ALLOWED_HOSTS += [
+        os.environ[k]
+        for k in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+        if os.getenv(k)
+    ]
+
+WSGI_APPLICATION = "campus.wsgi.application"
+MIDDLEWARE.insert(0, "campus.middleware.PrivateAPIResponses")

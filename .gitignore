@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.sqlite3*
+.DS_Store
+.vercel/
+staticfiles/
+.ruff_cache/
