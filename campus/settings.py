@@ -7,8 +7,17 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env", override=True)
-SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-campus-event-system-fallback-secret-key-2026",
+)
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+    if h.strip()
+]
+if ".vercel.app" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(".vercel.app")
 ROOT_URLCONF = "campus.urls"
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -29,7 +38,9 @@ DATABASES = {
     if os.getenv("DATABASE_URL")
     else {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "campus.sqlite3",
+        "NAME": "/tmp/campus.sqlite3"
+        if os.getenv("VERCEL")
+        else BASE_DIR / "campus.sqlite3",
         "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 10},
     }
 }
@@ -107,6 +118,8 @@ if os.getenv("VERCEL"):
         for host in ALLOWED_HOSTS
         if host and host not in ("localhost", "127.0.0.1", "[::1]")
     ]
+    if "https://*.vercel.app" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append("https://*.vercel.app")
 
 WSGI_APPLICATION = "campus.wsgi.application"
 MIDDLEWARE.insert(0, "campus.middleware.PrivateAPIResponses")
