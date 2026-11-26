@@ -143,6 +143,14 @@ dd{margin:0 0 .75rem}
 /* Forms & AI draft box */
 .form-shell{max-width:44rem}
 .form-shell form p{margin:0 0 1rem}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{padding-right:2.9rem}
+.pw-toggle{position:absolute;right:.4rem;background:transparent;color:var(--muted);border:0;padding:.4rem;border-radius:.45rem;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.pw-toggle:hover{color:var(--primary);filter:none;background:var(--tint)}
+.auth-links{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin:-.25rem 0 1rem;font-size:.92rem}
+.auth-switch{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.auth-switch p{margin:0;color:var(--muted)}
+.inline-error{color:var(--error);background:var(--error-bg);border-radius:.55rem;padding:.45rem .75rem;margin:.35rem 0 0;font-size:.88rem;font-weight:600}
 .ai-box{background:var(--tint);border:1px solid color-mix(in srgb,var(--primary) 25%,transparent);border-radius:var(--radius);padding:1.25rem;margin-bottom:1.25rem}
 .ai-box-row{display:flex;gap:.6rem;margin-top:.45rem}
 .ai-box-row input{flex:1}

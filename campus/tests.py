@@ -57,6 +57,7 @@ class CampusTests(TestCase):
             name="Demo Student",
             email="Student2@example.test",
             password="testing local account",
+            confirm_password="testing local account",
             department="Arts",
             year=2,
             is_staff=True,
@@ -107,3 +108,146 @@ class CampusTests(TestCase):
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(self.student)
         self.assertEqual(strict.post(path).status_code, 403)
+
+    def test_signup_confirm_password_validation(self):
+        mismatch = dict(
+            name="Mismatch User",
+            email="mismatch@example.test",
+            department="Science",
+            year=1,
+            password="valid-password-123",
+            confirm_password="different-password-123",
+        )
+        res = self.client.post("/signup/", mismatch)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Passwords do not match.")
+        self.assertFalse(User.objects.filter(username="mismatch@example.test").exists())
+
+        duplicate = dict(
+            name="Dup",
+            email="student@example.test",
+            department="Science",
+            year=1,
+            password="valid-password-123",
+            confirm_password="valid-password-123",
+        )
+        res_dup = self.client.post("/signup/", duplicate)
+        self.assertContains(res_dup, "An account with this email already exists.")
+
+    def test_event_login_and_signup_preserves_next_redirect(self):
+        event_url = f"/events/{self.event.pk}/"
+        detail_res = self.client.get(event_url)
+        self.assertContains(detail_res, f"/login/?next={event_url}")
+
+        login_page = self.client.get(f"/login/?next={event_url}")
+        self.assertContains(login_page, "Forgot Password?")
+        self.assertContains(login_page, "Don't have an account?")
+        self.assertContains(login_page, "Create Account")
+        self.assertContains(login_page, f"/signup/?next=/events/{self.event.pk}/")
+
+        # Signup via preserved next redirects straight back to event page
+        signup_res = self.client.post(
+            "/signup/",
+            dict(
+                name="Redirect Student",
+                email="redir@example.test",
+                department="CS",
+                year=3,
+                password="strong-password-123",
+                confirm_password="strong-password-123",
+                next=event_url,
+            ),
+        )
+        self.assertRedirects(signup_res, event_url)
+        self.client.post("/logout/")
+
+        # Login via preserved next redirects straight back to event page
+        login_res = self.client.post(
+            "/login/",
+            dict(
+                email="redir@example.test",
+                password="strong-password-123",
+                next=event_url,
+            ),
+        )
+        self.assertRedirects(login_res, event_url)
+
+        # Open redirect protection rejects external host
+        self.client.post("/logout/")
+        evil_res = self.client.post(
+            "/login/",
+            dict(
+                email="redir@example.test",
+                password="strong-password-123",
+                next="https://evil.example/phish",
+            ),
+        )
+        self.assertRedirects(evil_res, "/")
+
+    def test_forgot_and_reset_password_flow(self):
+        import hashlib
+        import re
+        from datetime import timedelta
+        from campus.models import PasswordResetToken
+
+        # Unknown email does not crash or leak link
+        unknown_res = self.client.post(
+            "/forgot-password/", {"email": "nobody@example.test"}
+        )
+        self.assertEqual(unknown_res.status_code, 200)
+        self.assertNotContains(unknown_res, "/reset-password/")
+
+        # Registered email generates single-use link
+        ok_res = self.client.post(
+            "/forgot-password/", {"email": "student@example.test"}
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        match = re.search(r"/reset-password/([A-Za-z0-9_-]+)/", ok_res.content.decode())
+        self.assertIsNotNone(match)
+        reset_path = match.group(0)
+        token = match.group(1)
+
+        # Mismatching passwords rejected
+        bad_reset = self.client.post(
+            reset_path,
+            {"password": "new-secure-password-1", "confirm_password": "other-password-2"},
+        )
+        self.assertEqual(bad_reset.status_code, 200)
+        self.assertContains(bad_reset, "Passwords do not match.")
+
+        # Matching passwords update password and redirect to login
+        good_reset = self.client.post(
+            reset_path,
+            {
+                "password": "new-secure-password-1",
+                "confirm_password": "new-secure-password-1",
+            },
+        )
+        self.assertRedirects(good_reset, "/login/")
+
+        # Old password fails, new password succeeds
+        bad_login = self.client.post(
+            "/login/", {"email": "student@example.test", "password": "testing-password"}
+        )
+        self.assertEqual(bad_login.status_code, 200)
+        self.assertContains(bad_login, "Invalid email or password")
+
+        good_login = self.client.post(
+            "/login/",
+            {"email": "student@example.test", "password": "new-secure-password-1"},
+        )
+        self.assertRedirects(good_login, "/")
+
+        # Single-use: reusing the same token is rejected
+        reuse_res = self.client.get(reset_path)
+        self.assertContains(reuse_res, "already been used")
+
+        # Expired token is rejected
+        raw2 = "expired-test-token-123"
+        PasswordResetToken.objects.create(
+            user=self.student,
+            digest=hashlib.sha256(raw2.encode()).hexdigest(),
+            expires=timezone.now() - timedelta(minutes=1),
+        )
+        expired_res = self.client.get(f"/reset-password/{raw2}/")
+        self.assertContains(expired_res, "expired")

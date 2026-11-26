@@ -13,6 +13,13 @@ class Signup(forms.Form):
     password = forms.CharField(
         min_length=10, max_length=128, strip=False, widget=forms.PasswordInput
     )
+    confirm_password = forms.CharField(
+        min_length=10,
+        max_length=128,
+        strip=False,
+        widget=forms.PasswordInput,
+        label="Confirm Password",
+    )
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()
@@ -20,10 +27,47 @@ class Signup(forms.Form):
             raise forms.ValidationError("An account with this email already exists.")
         return email
 
+    def clean(self):
+        data = super().clean()
+        password = data.get("password")
+        confirm = data.get("confirm_password")
+        if password and confirm and password != confirm:
+            self.add_error("confirm_password", "Passwords do not match.")
+        return data
+
 
 class Login(forms.Form):
     email = forms.EmailField()
     password = forms.CharField(strip=False, widget=forms.PasswordInput)
+
+
+class ForgotPasswordForm(forms.Form):
+    email = forms.EmailField(max_length=150, label="Registered Email Address")
+
+
+class ResetPasswordForm(forms.Form):
+    password = forms.CharField(
+        min_length=10,
+        max_length=128,
+        strip=False,
+        widget=forms.PasswordInput,
+        label="New Password",
+    )
+    confirm_password = forms.CharField(
+        min_length=10,
+        max_length=128,
+        strip=False,
+        widget=forms.PasswordInput,
+        label="Confirm New Password",
+    )
+
+    def clean(self):
+        data = super().clean()
+        password = data.get("password")
+        confirm = data.get("confirm_password")
+        if password and confirm and password != confirm:
+            self.add_error("confirm_password", "Passwords do not match.")
+        return data
 
 
 class EventForm(forms.ModelForm):

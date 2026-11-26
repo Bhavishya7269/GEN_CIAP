@@ -77,7 +77,7 @@
         <button style="width:100%">Register for event</button>
       </form>
     {% else %}
-      <a class="button" style="width:100%" href="/login/">Log in to register</a>
+      <a class="button" style="width:100%" href="{% url 'login' %}?next={% url 'detail' event.pk %}">Log in to register</a>
     {% endif %}
 
     {% if user.is_staff %}

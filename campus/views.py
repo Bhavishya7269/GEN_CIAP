@@ -1,19 +1,32 @@
+import hashlib
+import os
+import secrets
 from datetime import timedelta
 
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import ai, hooks
-from .forms import Announcement, EventForm, Login, Signup
-from .models import Event, Notice, Profile, Registration
+from .forms import (
+    Announcement,
+    EventForm,
+    ForgotPasswordForm,
+    Login,
+    ResetPasswordForm,
+    Signup,
+)
+from .models import Event, Notice, PasswordResetToken, Profile, Registration
 from .services import Conflict, broadcast, change_seat, locked_event
 
 
@@ -105,8 +118,20 @@ def detail(request, pk):
     )
 
 
+def _safe_next(request):
+    candidate = (request.POST.get("next") or request.GET.get("next") or "").strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return ""
+
+
 def account(request, mode):
     signup = mode == "signup"
+    next_url = _safe_next(request)
     form = (Signup if signup else Login)(
         request.POST if request.method == "POST" else None
     )
@@ -125,22 +150,129 @@ def account(request, mode):
                         user=user, department=d["department"], year=d["year"]
                     )
             except IntegrityError:
-                form.add_error("email", "This email is already in use.")
+                form.add_error("email", "An account with this email already exists.")
             else:
                 auth.login(request, user)
-                return redirect("home")
+                messages.success(request, "Account created! Welcome to Campus Calendar.")
+                return redirect(next_url or "home")
         else:
             user = auth.authenticate(
                 request, username=d["email"].lower(), password=d["password"]
             )
             if user:
                 auth.login(request, user)
-                return redirect("home")
-            form.add_error(None, "Check your email and password.")
+                return redirect(next_url or "home")
+            form.add_error(None, "Invalid email or password. Please try again.")
     return render(
         request,
         "form.html",
-        {"form": form, "title": "Create account" if signup else "Log in"},
+        {
+            "form": form,
+            "title": "Create account" if signup else "Log in",
+            "mode": mode,
+            "next": next_url,
+        },
+    )
+
+
+def forgot_password(request):
+    form = ForgotPasswordForm(request.POST if request.method == "POST" else None)
+    submitted = False
+    demo_reset_url = ""
+    email_sent = False
+    if request.method == "POST" and form.is_valid():
+        submitted = True
+        email = form.cleaned_data["email"].strip().lower()
+        user = User.objects.filter(Q(username=email) | Q(email__iexact=email)).first()
+        if user and user.is_active:
+            raw = secrets.token_urlsafe(32)
+            digest = hashlib.sha256(raw.encode()).hexdigest()
+            with transaction.atomic():
+                PasswordResetToken.objects.filter(user=user, used=False).update(
+                    used=True
+                )
+                PasswordResetToken.objects.create(
+                    user=user,
+                    digest=digest,
+                    expires=timezone.now() + timedelta(minutes=15),
+                )
+            reset_path = reverse("reset_password", args=[raw])
+            if os.getenv("EMAIL_HOST"):
+                try:
+                    send_mail(
+                        "Reset your Campus Calendar password",
+                        f"Use this single-use link within 15 minutes to reset your password:\n{request.build_absolute_uri(reset_path)}",
+                        os.getenv("DEFAULT_FROM_EMAIL", "noreply@campus.local"),
+                        [user.email or email],
+                    )
+                    email_sent = True
+                except OSError:
+                    demo_reset_url = reset_path
+            else:
+                demo_reset_url = reset_path
+    return render(
+        request,
+        "forgot_password.html",
+        {
+            "form": form,
+            "submitted": submitted,
+            "email_sent": email_sent,
+            "demo_reset_url": demo_reset_url,
+        },
+    )
+
+
+def reset_password(request, token):
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    now = timezone.now()
+    record = PasswordResetToken.objects.select_related("user").filter(digest=digest).first()
+    error_message = ""
+    if not record:
+        error_message = "This password reset link is invalid."
+    elif record.used:
+        error_message = "This password reset link has already been used. Please request a new one."
+    elif record.expires <= now:
+        error_message = "This password reset link has expired. Please request a new one."
+
+    if error_message:
+        return render(
+            request,
+            "reset_password.html",
+            {"valid": False, "error_message": error_message},
+        )
+
+    form = ResetPasswordForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            locked = (
+                PasswordResetToken.objects.select_for_update()
+                .select_related("user")
+                .filter(digest=digest, used=False, expires__gt=timezone.now())
+                .first()
+            )
+            if not locked:
+                return render(
+                    request,
+                    "reset_password.html",
+                    {
+                        "valid": False,
+                        "error_message": "This password reset link has expired or was already used.",
+                    },
+                )
+            locked.used = True
+            locked.save(update_fields=["used"])
+            user = locked.user
+            user.set_password(form.cleaned_data["password"])
+            user.save(update_fields=["password"])
+        messages.success(
+            request, "Your password has been updated. You can now log in."
+        )
+        return redirect("login")
+
+    return render(
+        request,
+        "reset_password.html",
+        {"valid": True, "form": form},
     )
 
 

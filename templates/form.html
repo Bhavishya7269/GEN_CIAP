@@ -43,7 +43,7 @@
     </div>
     <p role="status" id="imgStatus" class="muted" style="margin:.6rem 0 0;font-size:.9rem"></p>
   </section>
-  {% else %}
+  {% elif form.description %}
   <section class="ai-box" aria-label="AI image generator" style="opacity:.6">
     <label>AI Cover Image</label>
     <p class="muted" style="margin:0;font-size:.9rem">Save the event first, then use <strong>Edit</strong> to generate a cover image.</p>
@@ -52,16 +52,34 @@
 
   <form class="panel" method="post">
     {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     {{ form.as_p }}
+    {% if mode == "login" %}
+    <div class="auth-links">
+      <a href="{% url 'forgot_password' %}">Forgot Password?</a>
+    </div>
+    {% endif %}
     <div class="actions" style="margin-bottom:0">
       <button>{{ title }}</button>
-      <a class="button ghost" href="/">Cancel</a>
+      <a class="button ghost" href="{{ next|default:'/' }}">Cancel</a>
     </div>
+    {% if mode == "login" %}
+    <div class="auth-switch">
+      <p>Don't have an account?</p>
+      <a class="button secondary" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create Account</a>
+    </div>
+    {% elif mode == "signup" %}
+    <div class="auth-switch">
+      <p>Already have an account?</p>
+      <a class="button secondary" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a>
+    </div>
+    {% endif %}
   </form>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>{% include "client.js" %}
+{% include "components/password_helpers.js" %}
 {% if form.description %}
 document.querySelector('#draft').onclick=async function(){
   this.disabled=true;
