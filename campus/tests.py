@@ -312,3 +312,9 @@ class CampusTests(TestCase):
         self.assertIn("image_url", detail)
         self.assertIn("image_alt", detail)
         self.assertIn("image_source", detail)
+
+        # Student registration -> booked pass page renders 200
+        self.client.force_login(self.student)
+        reg_res = self.client.post(f"/events/{self.event.pk}/register/", follow=True)
+        self.assertEqual(reg_res.status_code, 200)
+        self.assertContains(reg_res, "You're registered!")

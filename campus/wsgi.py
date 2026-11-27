@@ -15,15 +15,15 @@ from django.core.wsgi import get_wsgi_application
 application = get_wsgi_application()
 app = application
 
-# On Vercel serverless, ensure database tables exist (whether Neon or /tmp fallback)
+# On Vercel serverless, automatically apply any pending migrations and ensure sample events have images
 if os.getenv("VERCEL"):
     try:
+        from django.core.management import call_command
         from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
 
-        tables = connection.introspection.table_names()
-        if "campus_event" not in tables:
-            from django.core.management import call_command
-
+        executor = MigrationExecutor(connection)
+        if executor.migration_plan(executor.loader.graph.leaf_nodes()):
             call_command("migrate", interactive=False)
             call_command("seed_events")
     except Exception as exc:
