@@ -89,12 +89,12 @@
     {% if mode == "login" %}
     <div class="auth-switch">
       <p>Don't have an account?</p>
-      <a class="button secondary" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create Account</a>
+      <a class="button secondary" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a>
     </div>
     {% elif mode == "signup" %}
     <div class="auth-switch">
       <p>Already have an account?</p>
-      <a class="button secondary" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a>
+      <a class="button secondary" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a>
     </div>
     {% endif %}
   </form>

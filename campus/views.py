@@ -1,7 +1,9 @@
 import hashlib
 import os
 import secrets
+import time
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
@@ -130,12 +132,46 @@ def _safe_next(request):
     return ""
 
 
+def _login_rate_key(request, identifier):
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
+    return hashlib.sha256(f"{ip}:{identifier}".encode()).hexdigest()
+
+
+def _check_login_rate(key):
+    from .models import LoginAttempt
+
+    window = int(time.time()) // 300
+    row = LoginAttempt.objects.filter(key=key).first()
+    return bool(row and row.window == window and row.attempts >= 5)
+
+
+def _record_login_failure(key):
+    from .models import LoginAttempt
+
+    window = int(time.time()) // 300
+    with transaction.atomic():
+        row, _ = LoginAttempt.objects.select_for_update().get_or_create(key=key)
+        if row.window != window:
+            row.window, row.attempts = window, 1
+        else:
+            row.attempts += 1
+        row.save(update_fields=["window", "attempts"])
+
+
+def _clear_login_failures(key):
+    from .models import LoginAttempt
+
+    LoginAttempt.objects.filter(key=key).delete()
+
+
 def account(request, mode):
     signup = mode == "signup"
     next_url = _safe_next(request)
     form = (Signup if signup else Login)(
         request.POST if request.method == "POST" else None
     )
+    status_code = 200
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         if signup:
@@ -153,29 +189,54 @@ def account(request, mode):
             except IntegrityError:
                 form.add_error("email", "An account with this email already exists.")
             else:
-                auth.login(request, user)
-                messages.success(request, "Account created! Welcome to Campus Calendar.")
-                return redirect(next_url or "home")
-        else:
-            raw_email = d["email"].strip().lower()
-            candidate = User.objects.filter(
-                Q(username__iexact=raw_email) | Q(email__iexact=raw_email)
-            ).first()
-            user = (
-                auth.authenticate(
-                    request, username=candidate.username, password=d["password"]
-                )
-                if candidate
-                else None
-            )
-            if user:
-                auth.login(request, user)
                 messages.success(
                     request,
-                    f"Logged in as {user.email or user.username}.",
+                    "Account created! Please log in with your email and password.",
                 )
-                return redirect(next_url or "home")
-            form.add_error(None, "Invalid email or password. Please try again.")
+                login_url = reverse("login")
+                if next_url:
+                    login_url += f"?next={quote(next_url)}"
+                return redirect(login_url)
+        else:
+            raw_identifier = d["email"].strip().lower()
+            rate_key = _login_rate_key(request, raw_identifier)
+            if _check_login_rate(rate_key):
+                form.add_error(
+                    None,
+                    "Too many failed login attempts. Please wait 5 minutes and try again.",
+                )
+                status_code = 429
+            else:
+                candidate = User.objects.filter(
+                    Q(username__iexact=raw_identifier) | Q(email__iexact=raw_identifier)
+                ).first()
+                user = (
+                    auth.authenticate(
+                        request, username=candidate.username, password=d["password"]
+                    )
+                    if candidate
+                    else None
+                )
+                if user:
+                    _clear_login_failures(rate_key)
+                    auth.login(request, user)
+                    if d.get("remember_me"):
+                        request.session.set_expiry(60 * 60 * 24 * 30)
+                    else:
+                        request.session.set_expiry(0)
+                    messages.success(
+                        request,
+                        f"Logged in as {user.email or user.username}.",
+                    )
+                    if next_url:
+                        return redirect(next_url)
+                    return redirect(
+                        "organizer_dashboard" if user.is_staff else "dashboard"
+                    )
+                _record_login_failure(rate_key)
+                form.add_error(
+                    None, "Invalid email/username or password. Please try again."
+                )
     return render(
         request,
         "form.html",
@@ -185,6 +246,7 @@ def account(request, mode):
             "mode": mode,
             "next": next_url,
         },
+        status=status_code,
     )
 
 
@@ -210,11 +272,32 @@ def forgot_password(request):
                     expires=timezone.now() + timedelta(minutes=15),
                 )
             reset_path = reverse("reset_password", args=[raw])
-            if os.getenv("EMAIL_HOST"):
+            full_reset_url = request.build_absolute_uri(reset_path)
+            smtp_ready = all(
+                os.getenv(k)
+                for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM_ADDRESS")
+            )
+            if smtp_ready:
+                try:
+                    from email.message import EmailMessage
+                    from .email_delivery import submit
+
+                    msg = EmailMessage()
+                    msg["Subject"] = "Reset your Campus Calendar password"
+                    msg["From"] = os.environ["EMAIL_FROM_ADDRESS"]
+                    msg["To"] = user.email or email
+                    msg.set_content(
+                        f"Use this single-use link within 15 minutes to reset your password:\n{full_reset_url}"
+                    )
+                    submit(msg, lambda: None)
+                    email_sent = True
+                except Exception:
+                    demo_reset_url = reset_path
+            elif os.getenv("EMAIL_HOST"):
                 try:
                     send_mail(
                         "Reset your Campus Calendar password",
-                        f"Use this single-use link within 15 minutes to reset your password:\n{request.build_absolute_uri(reset_path)}",
+                        f"Use this single-use link within 15 minutes to reset your password:\n{full_reset_url}",
                         os.getenv("DEFAULT_FROM_EMAIL", "noreply@campus.local"),
                         [user.email or email],
                     )

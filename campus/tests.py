@@ -63,12 +63,13 @@ class CampusTests(TestCase):
             year=2,
             is_staff=True,
         )
-        self.assertRedirects(self.client.post("/signup/", data), "/")
+        self.assertRedirects(self.client.post("/signup/", data), "/login/")
+        self.assertRedirects(self.client.post("/login/", data), "/me/")
         self.assertContains(self.client.get("/me/"), "My registrations")
         self.assertEqual(self.client.get("/organizer/new/").status_code, 403)
         self.client.post("/logout/")
         self.assertEqual(self.client.get("/me/").status_code, 302)
-        self.assertRedirects(self.client.post("/login/", data), "/")
+        self.assertRedirects(self.client.post("/login/", data), "/me/")
 
     def test_organizer_workflow(self):
         self.client.force_login(self.staff)
@@ -157,10 +158,10 @@ class CampusTests(TestCase):
         login_page = self.client.get(f"/login/?next={event_url}")
         self.assertContains(login_page, "Forgot Password?")
         self.assertContains(login_page, "Don't have an account?")
-        self.assertContains(login_page, "Create Account")
+        self.assertContains(login_page, "Register")
         self.assertContains(login_page, f"/signup/?next=/events/{self.event.pk}/")
 
-        # Signup via preserved next redirects straight back to event page
+        # Signup via preserved next redirects to login preserving next
         signup_res = self.client.post(
             "/signup/",
             dict(
@@ -174,8 +175,7 @@ class CampusTests(TestCase):
                 next=event_url,
             ),
         )
-        self.assertRedirects(signup_res, event_url)
-        self.client.post("/logout/")
+        self.assertRedirects(signup_res, f"/login/?next={event_url}")
 
         # Login via preserved next redirects straight back to event page
         login_res = self.client.post(
@@ -188,7 +188,7 @@ class CampusTests(TestCase):
         )
         self.assertRedirects(login_res, event_url)
 
-        # Open redirect protection rejects external host
+        # Open redirect protection rejects external host and sends student to dashboard
         self.client.post("/logout/")
         evil_res = self.client.post(
             "/login/",
@@ -198,7 +198,7 @@ class CampusTests(TestCase):
                 next="https://evil.example/phish",
             ),
         )
-        self.assertRedirects(evil_res, "/")
+        self.assertRedirects(evil_res, "/me/")
 
     def test_forgot_and_reset_password_flow(self):
         import hashlib
@@ -246,13 +246,13 @@ class CampusTests(TestCase):
             "/login/", {"email": "student@example.test", "password": "testing-password"}
         )
         self.assertEqual(bad_login.status_code, 200)
-        self.assertContains(bad_login, "Invalid email or password")
+        self.assertContains(bad_login, "Invalid email/username or password")
 
         good_login = self.client.post(
             "/login/",
             {"email": "student@example.test", "password": "new-secure-password-1"},
         )
-        self.assertRedirects(good_login, "/")
+        self.assertRedirects(good_login, "/me/")
 
         # Single-use: reusing the same token is rejected
         reuse_res = self.client.get(reset_path)
@@ -318,3 +318,50 @@ class CampusTests(TestCase):
         reg_res = self.client.post(f"/events/{self.event.pk}/register/", follow=True)
         self.assertEqual(reg_res.status_code, 200)
         self.assertContains(reg_res, "You're registered!")
+
+    def test_login_remember_me_username_staff_redirect_and_rate_limit(self):
+        staff_u = User.objects.create_user(
+            "staff_handle",
+            email="staff2@example.test",
+            password="testing-password-123",
+            is_staff=True,
+        )
+        stud_u = User.objects.create_user(
+            "stud_handle",
+            email="stud2@example.test",
+            password="testing-password-123",
+        )
+        # Login with username + remember_me=True -> 30-day session, staff -> /organizer/
+        res_staff = self.client.post(
+            "/login/",
+            {
+                "email": staff_u.username,
+                "password": "testing-password-123",
+                "remember_me": "on",
+            },
+        )
+        self.assertRedirects(res_staff, "/organizer/")
+        self.assertEqual(self.client.session.get_expiry_age(), 60 * 60 * 24 * 30)
+        self.client.post("/logout/")
+
+        # Login with remember_me unchecked -> browser-close session, student -> /me/
+        res_student = self.client.post(
+            "/login/",
+            {"email": stud_u.username, "password": "testing-password-123"},
+        )
+        self.assertRedirects(res_student, "/me/")
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+        self.client.post("/logout/")
+
+        # Rate limit after 5 failed attempts
+        for _ in range(5):
+            r = self.client.post(
+                "/login/", {"email": "stud2@example.test", "password": "wrong-password"}
+            )
+            self.assertEqual(r.status_code, 200)
+        blocked = self.client.post(
+            "/login/",
+            {"email": "stud2@example.test", "password": "testing-password-123"},
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertContains(blocked, "Too many failed login attempts", status_code=429)

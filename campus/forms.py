@@ -44,8 +44,11 @@ class Signup(forms.Form):
 
 
 class Login(forms.Form):
-    email = forms.EmailField()
+    email = forms.CharField(max_length=150, label="Email or Username")
     password = forms.CharField(strip=False, widget=forms.PasswordInput)
+    remember_me = forms.BooleanField(
+        required=False, initial=True, label="Remember me for 30 days"
+    )
 
 
 class ForgotPasswordForm(forms.Form):

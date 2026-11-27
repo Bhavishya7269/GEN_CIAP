@@ -135,6 +135,12 @@ class PasswordResetToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class LoginAttempt(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    window = models.BigIntegerField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+
+
 class EmailLog(models.Model):
     TYPES = ("confirmation", "reminder", "event_updated", "event_cancelled", "waitlist")
     registration = models.ForeignKey(Registration, null=True, on_delete=models.SET_NULL)
