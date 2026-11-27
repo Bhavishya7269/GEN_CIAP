@@ -11,6 +11,50 @@
   ],
   "components": {
     "schemas": {
+      "EmailLog": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "status",
+          "attempts",
+          "recipient",
+          "error_message",
+          "created_at",
+          "sent_at"
+        ]
+      },
       "EventInput": {
         "type": "object",
         "properties": {
@@ -37,6 +81,9 @@
           "capacity": {
             "type": "integer",
             "minimum": 1
+          },
+          "location_url": {
+            "type": "string"
           }
         },
         "required": [
@@ -75,6 +122,9 @@
           "capacity": {
             "type": "integer",
             "minimum": 1
+          },
+          "location_url": {
+            "type": "string"
           }
         },
         "required": []
@@ -111,6 +161,23 @@
           },
           "cancelled": {
             "type": "boolean"
+          },
+          "location_url": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "image_alt": {
+            "type": "string"
+          },
+          "image_source": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "ai",
+              "fallback"
+            ]
           }
         },
         "required": [
@@ -122,7 +189,11 @@
           "category",
           "capacity",
           "id",
-          "cancelled"
+          "cancelled",
+          "location_url",
+          "image_url",
+          "image_alt",
+          "image_source"
         ]
       },
       "KeyInput": {
@@ -140,6 +211,7 @@
                 "events:write",
                 "registration:write",
                 "registration:read",
+                "email_logs:read",
                 "registrants:read",
                 "notices:read",
                 "hooks:manage",
@@ -171,6 +243,7 @@
                 "events:write",
                 "registration:write",
                 "registration:read",
+                "email_logs:read",
                 "registrants:read",
                 "notices:read",
                 "hooks:manage",
@@ -224,6 +297,7 @@
                 "events:write",
                 "registration:write",
                 "registration:read",
+                "email_logs:read",
                 "registrants:read",
                 "notices:read",
                 "hooks:manage",
@@ -275,6 +349,9 @@
             "items": {
               "type": "string",
               "enum": [
+                "email.sent",
+                "email.failed",
+                "reminder.due",
                 "event.created",
                 "event.updated",
                 "event.cancelled",
@@ -301,6 +378,9 @@
             "items": {
               "type": "string",
               "enum": [
+                "email.sent",
+                "email.failed",
+                "reminder.due",
                 "event.created",
                 "event.updated",
                 "event.cancelled",
@@ -331,6 +411,9 @@
             "items": {
               "type": "string",
               "enum": [
+                "email.sent",
+                "email.failed",
+                "reminder.due",
                 "event.created",
                 "event.updated",
                 "event.cancelled",
@@ -1243,11 +1326,19 @@
                         },
                         "registered": {
                           "type": "boolean"
+                        },
+                        "confirmation_sent": {
+                          "type": "boolean"
+                        },
+                        "reminder_sent": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "event_id",
-                        "registered"
+                        "registered",
+                        "confirmation_sent",
+                        "reminder_sent"
                       ]
                     },
                     "error": {
@@ -1319,6 +1410,311 @@
         "responses": {
           "204": {
             "description": "Release the authenticated principal's seat"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/events/{pk}/email-logs": {
+      "get": {
+        "operationId": "EmailLogs_get",
+        "summary": "List event email logs (organizers)",
+        "description": "Access: email_logs:read",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pk",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List event email logs (organizers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmailLog"
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pages": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "pages",
+                        "total"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/email-logs/": {
+      "get": {
+        "operationId": "AdminEmailLogs_get",
+        "summary": "List all email logs with optional filters (organizers)",
+        "description": "Access: email_logs:read",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List all email logs with optional filters (organizers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmailLog"
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pages": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "pages",
+                        "total"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/registrations/{pk}/resend-confirmation/": {
+      "post": {
+        "operationId": "ResendConfirmation_post",
+        "summary": "Resend confirmation email for a registration (organizers)",
+        "description": "Access: events:write",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pk",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resend confirmation email for a registration (organizers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "email_log_id": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "email_log_id",
+                        "status"
+                      ]
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "error"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/Error400"
@@ -1572,7 +1968,7 @@
     "/events/{pk}/generate-image/": {
       "post": {
         "operationId": "GenerateImage_post",
-        "summary": "Generate AI cover image for an event",
+        "summary": "Generate AI cover image for an event (with optional category override)",
         "description": "Access: events:write",
         "security": [
           {
@@ -1594,7 +1990,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Generate AI cover image for an event",
+            "description": "Generate AI cover image for an event (with optional category override)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1609,6 +2005,9 @@
                         "image_alt": {
                           "type": "string"
                         },
+                        "image_source": {
+                          "type": "string"
+                        },
                         "source": {
                           "type": "string"
                         },
@@ -1619,6 +2018,7 @@
                       "required": [
                         "image_url",
                         "image_alt",
+                        "image_source",
                         "source"
                       ]
                     },
@@ -1663,6 +2063,22 @@
           },
           "500": {
             "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
           }
         }
       }

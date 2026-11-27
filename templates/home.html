@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% load tz %}
 {% block page_styles %}{% include "components/home.css" %}{% endblock %}
 {% block content %}
+{% timezone event_timezone %}
 <section class="hero" aria-labelledby="headline">
   <div class="hero-copy">
     <h1 id="headline">Find your next<br><em>campus thing.</em></h1>
@@ -18,7 +20,9 @@
     <div class="orbit" aria-hidden="true"></div>
     {% if featured %}
     <a class="hero-ticket" href="{% url 'detail' featured.pk %}" aria-label="Up next: {{ featured.title }}, view event">
-      <div class="ticket-main"><span class="ticket-top">{% include "components/icon.html" with name="ticket" %} Up next</span>
+      <div class="ticket-main">
+        <span class="ticket-top">{% include "components/icon.html" with name="ticket" %} Up next · {{ featured.category }}</span>
+        <img src="{% if featured.image_url %}{{ featured.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ featured.category|urlencode }}&amp;title={{ featured.title|urlencode }}{% endif %}" alt="{{ featured.image_alt|default:'Illustration for the '|add:featured.category|add:' event '|add:featured.title }}" width="320" height="140" loading="lazy" style="width:100%;height:5.5rem;object-fit:cover;border-radius:.65rem;border:1px solid #26174133">
         <strong>{{ featured.title }}</strong><span class="ticket-venue">{{ featured.venue }}</span>
       </div>
       <div class="ticket-stub"><b>{{ featured.starts_at|date:"d" }}</b><span>{{ featured.starts_at|date:"M Y" }}</span><i aria-hidden="true"></i></div>
@@ -32,7 +36,7 @@
   <div><span class="stat-icon">{% include "components/icon.html" with name="spark" %}</span><p><strong>{{ stats.this_week }}</strong><span>Upcoming this week</span></p></div>
 </section>
 <section id="events" aria-labelledby="calendar-title">
-  <div class="section-title"><h2 id="calendar-title">Event calendar</h2><span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · Times in UTC</span></div>
+  <div class="section-title"><h2 id="calendar-title">Event calendar</h2><span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · Times in {{ event_timezone }}</span></div>
   <nav class="chips" aria-label="Filter by category">
     <a {% if not category %}aria-current="true"{% endif %} href="?q={{ q|urlencode }}#events">All events</a>
     {% for name in categories %}<a {% if category == name %}aria-current="true"{% endif %} href="?category={{ name|urlencode }}&amp;q={{ q|urlencode }}#events">{{ name }}</a>{% endfor %}
@@ -43,4 +47,5 @@
   {% endfor %}</div>
   {% if page.has_other_pages %}<nav class="pagination" aria-label="Calendar pages">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;q={{ q|urlencode }}&amp;category={{ category|urlencode }}#events">Previous</a>{% endif %}<span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;q={{ q|urlencode }}&amp;category={{ category|urlencode }}#events">Next</a>{% endif %}</nav>{% endif %}
 </section>
+{% endtimezone %}
 {% endblock %}

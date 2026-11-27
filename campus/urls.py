@@ -1,12 +1,13 @@
 from django.urls import include, path
 
-from . import api
+from . import api, email_views
 from . import views as v
 from .jobs import scheduled
 
 urlpatterns = [
     path("", v.home, name="home"),
     path("events/<int:pk>/", v.detail, name="detail"),
+    path("events/fallback-preview.svg", api.fallback_preview, name="fallback_preview"),
     path("events/<int:pk>/image.png", api.image_serve, name="event_image"),
     path("signup/", v.account, {"mode": "signup"}, name="signup"),
     path("login/", v.account, {"mode": "login"}, name="login"),
@@ -22,6 +23,14 @@ urlpatterns = [
     path("organizer/<int:pk>/edit/", v.edit, name="edit"),
     path("organizer/<int:pk>/cancel/", v.cancel_event, name="cancel"),
     path("organizer/<int:pk>/registrants/", v.roster, name="roster"),
+    path("me/email-preferences/", email_views.preferences, name="email_preferences"),
+    path("organizer/email-logs/", email_views.logs, name="email_logs"),
+    path(
+        "organizer/email-logs/<int:pk>/resend/", email_views.resend, name="email_resend"
+    ),
+    path("organizer/email-test/", email_views.send_test, name="email_test"),
+    path("api/v1/cron/send-reminders", email_views.cron_reminders),
+    path("api/v1/internal/send-reminders", email_views.cron),
     path("api/v1/", include("campus.routes")),
 ]
 

@@ -7,6 +7,7 @@
     <p>Monitor event capacity, manage rosters, and send announcements.</p>
   </div>
   <div class="actions" style="margin:0">
+    <a class="button secondary" href="{% url 'email_logs' %}">Email logs</a>
     <a class="button secondary" href="/integrations/">API Keys &amp; Webhooks</a>
     <a class="button" href="{% url 'new' %}">Create Event</a>
   </div>
@@ -36,8 +37,13 @@
       {% for event in events %}
       <tr>
         <td>
-          <strong><a href="{% url 'detail' event.pk %}">{{ event.title }}</a></strong><br>
-          <small class="muted">{{ event.venue }}</small>
+          <div style="display:flex;align-items:center;gap:.65rem">
+            <img src="{% if event.image_url %}{{ event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ event.category|urlencode }}&amp;title={{ event.title|urlencode }}{% endif %}" alt="{{ event.image_alt|default:'Illustration for the '|add:event.category|add:' event '|add:event.title }}" width="64" height="40" loading="lazy" style="width:4rem;height:2.5rem;object-fit:cover;border-radius:.4rem;flex-shrink:0">
+            <div>
+              <strong><a href="{% url 'detail' event.pk %}">{{ event.title }}</a></strong><br>
+              <small class="muted">{{ event.venue }} · {{ event.image_source|default:"fallback" }}</small>
+            </div>
+          </div>
         </td>
         <td><span class="badge">{{ event.category }}</span></td>
         <td>{{ event.starts_at|date:"j M Y, H:i" }}</td>

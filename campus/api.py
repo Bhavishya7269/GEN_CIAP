@@ -33,10 +33,24 @@ def serialize(event):
             "deadline",
             "capacity",
             "cancelled",
+            "location_url",
             "image_url",
             "image_alt",
+            "image_source",
         )
     }
+
+
+def fallback_preview(request):
+    """Render an on-the-fly category fallback SVG for live admin form previews."""
+    from .event_themes import generate_category_svg_bytes
+
+    category = request.GET.get("category", "Other")
+    title = request.GET.get("title", "")
+    svg = generate_category_svg_bytes(category, title)
+    response = HttpResponse(svg, content_type="image/svg+xml")
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
 
 
 def schema(request):

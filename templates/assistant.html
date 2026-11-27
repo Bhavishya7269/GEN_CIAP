@@ -67,6 +67,28 @@ async function send(payload){
     const data=await api('ai/chat/','POST',payload);
     skel.remove();
     addBubble(data.answer,'bot');
+    if(Array.isArray(data.events)&&data.events.length){
+      const cards=document.createElement('div');
+      cards.style.cssText='display:grid;gap:.5rem;margin-top:.35rem';
+      data.events.forEach(ev=>{
+        const a=document.createElement('a');
+        a.href='/events/'+ev.id+'/';
+        a.style.cssText='display:flex;gap:.65rem;align-items:center;padding:.5rem;border:1px solid var(--line);border-radius:.65rem;background:var(--surface);text-decoration:none;color:var(--ink)';
+        const img=document.createElement('img');
+        img.src=ev.image_url||('/events/fallback-preview.svg?category='+encodeURIComponent(ev.category||'Other')+'&title='+encodeURIComponent(ev.title||''));
+        img.alt=ev.image_alt||('Illustration for the '+(ev.category||'Event')+' event '+(ev.title||''));
+        img.width=64;img.height=42;img.loading='lazy';
+        img.style.cssText='width:4rem;height:2.6rem;object-fit:cover;border-radius:.4rem;flex-shrink:0';
+        const txt=document.createElement('div');
+        txt.innerHTML='<strong></strong><br><small class="muted"></small>';
+        txt.querySelector('strong').textContent=ev.title;
+        txt.querySelector('small').textContent=(ev.category||'')+' · '+(ev.venue||'');
+        a.append(img,txt);
+        cards.appendChild(a);
+      });
+      log.append(cards);
+      log.scrollTop=log.scrollHeight;
+    }
     token=data.confirmation;
     confirmWrap.hidden=!token;
   }catch(e){

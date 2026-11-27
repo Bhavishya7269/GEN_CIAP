@@ -18,6 +18,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import ai, hooks
+from .email_delivery import schedule_changed
 from .forms import (
     Announcement,
     EventForm,
@@ -318,13 +319,13 @@ def booked(request, pk):
 
 @login_required
 def dashboard(request):
+    from .email_views import dashboard_context
+
     return render(
         request,
         "dashboard.html",
         {
-            "seats": Registration.objects.filter(student=request.user)
-            .select_related("event")
-            .order_by("event__starts_at"),
+            **dashboard_context(request.user),
             "notices": Notice.objects.filter(student=request.user).order_by(
                 "-created_at", "-id"
             ),
@@ -388,14 +389,45 @@ def organizer_dashboard(request):
 @login_required
 @transaction.atomic
 def edit(request, pk=None):
+    from .event_themes import OFFICIAL_CATEGORIES, generate_category_svg_bytes
+    from .image_storage import ensure_event_image, store_event_image
+
     staff(request)
     event = locked_event(pk) if pk else None
     if event and event.cancelled:
         messages.error(request, "This event has been cancelled.")
         return redirect("detail", pk=pk)
-    form = EventForm(request.POST if request.method == "POST" else None, instance=event)
+    previous_start = event.starts_at if event else None
+    previous_category = event.category if event else None
+    form = EventForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        instance=event,
+    )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
+        upload = request.FILES.get("cover_upload")
+        if upload:
+            allowed_types = {"image/png", "image/jpeg", "image/webp", "image/svg+xml"}
+            if upload.content_type in allowed_types and upload.size <= 2 * 1024 * 1024:
+                store_event_image(
+                    saved, upload.read(), upload.content_type, source="uploaded"
+                )
+            else:
+                messages.warning(
+                    request,
+                    "Uploaded image skipped (must be PNG, JPEG, WebP, or SVG under 2 MB).",
+                )
+        elif (
+            previous_category
+            and saved.category != previous_category
+            and saved.image_source == "fallback"
+        ):
+            svg = generate_category_svg_bytes(saved.category, saved.title)
+            store_event_image(saved, svg, "image/svg+xml", source="fallback")
+        ensure_event_image(saved)
+        if pk:
+            schedule_changed(saved, previous_start)
         if event and form.has_changed():
             broadcast(saved, ai.notice("update", saved))
         hooks.publish("event.updated" if pk else "event.created", saved)
@@ -408,6 +440,9 @@ def edit(request, pk=None):
             "title": "Edit event" if pk else "Create event",
             "event_pk": pk,
             "event_image_url": event.image_url if event else "",
+            "event_image_source": event.image_source if event else "fallback",
+            "event_category": event.category if event else "",
+            "official_categories": OFFICIAL_CATEGORIES,
         },
     )
 
@@ -422,6 +457,7 @@ def cancel_event(request, pk):
         event.cancelled = True
         event.save(update_fields=["cancelled"])
         broadcast(event, ai.notice("cancellation", event))
+        schedule_changed(event, event.starts_at)
         hooks.publish("event.cancelled", event)
     return redirect("detail", pk=pk)
 

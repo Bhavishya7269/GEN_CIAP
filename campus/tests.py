@@ -56,6 +56,7 @@ class CampusTests(TestCase):
         data = dict(
             name="Demo Student",
             email="Student2@example.test",
+            confirm_email="Student2@example.test",
             password="testing local account",
             confirm_password="testing local account",
             department="Arts",
@@ -113,6 +114,7 @@ class CampusTests(TestCase):
         mismatch = dict(
             name="Mismatch User",
             email="mismatch@example.test",
+            confirm_email="mismatch@example.test",
             department="Science",
             year=1,
             password="valid-password-123",
@@ -123,9 +125,22 @@ class CampusTests(TestCase):
         self.assertContains(res, "Passwords do not match.")
         self.assertFalse(User.objects.filter(username="mismatch@example.test").exists())
 
+        email_mismatch = dict(
+            name="Email Mismatch",
+            email="one@example.test",
+            confirm_email="two@example.test",
+            department="Science",
+            year=1,
+            password="valid-password-123",
+            confirm_password="valid-password-123",
+        )
+        res_em = self.client.post("/signup/", email_mismatch)
+        self.assertContains(res_em, "Email addresses do not match.")
+
         duplicate = dict(
             name="Dup",
             email="student@example.test",
+            confirm_email="student@example.test",
             department="Science",
             year=1,
             password="valid-password-123",
@@ -151,6 +166,7 @@ class CampusTests(TestCase):
             dict(
                 name="Redirect Student",
                 email="redir@example.test",
+                confirm_email="redir@example.test",
                 department="CS",
                 year=3,
                 password="strong-password-123",
@@ -251,3 +267,48 @@ class CampusTests(TestCase):
         )
         expired_res = self.client.get(f"/reset-password/{raw2}/")
         self.assertContains(expired_res, "expired")
+
+    def test_category_event_images_fallbacks_api_and_mismatch_ui(self):
+        from campus.event_themes import (
+            OFFICIAL_CATEGORIES,
+            build_image_prompt,
+            generate_category_svg_bytes,
+        )
+
+        # Every official category has valid SVG fallback & safe scene prompt
+        for cat in OFFICIAL_CATEGORIES:
+            svg = generate_category_svg_bytes(cat, f"{cat} Demo")
+            self.assertTrue(svg.startswith(b"<svg"))
+            prompt = build_image_prompt(f"{cat} Demo", cat, "Student campus event")
+            self.assertIn("No text", prompt)
+            self.assertIn("no real people's faces", prompt)
+
+        # Live fallback preview endpoint
+        prev = self.client.get("/events/fallback-preview.svg?category=Hackathon&title=HackSprint")
+        self.assertEqual(prev.status_code, 200)
+        self.assertEqual(prev["Content-Type"], "image/svg+xml")
+
+        # Seeded events cover >= 6 distinct categories and all have images
+        cats = set(Event.objects.values_list("category", flat=True))
+        self.assertGreaterEqual(len(cats), 6)
+        for ev in Event.objects.all():
+            self.assertTrue(ev.image_url)
+
+        # Admin edit form has live preview & mismatch warning
+        self.client.force_login(self.staff)
+        edit_page = self.client.get(f"/organizer/{self.event.pk}/edit/")
+        self.assertContains(edit_page, "Image no longer matches the category")
+
+        # Generate image API with optional category override
+        gen = self.client.post(
+            f"/api/v1/events/{self.event.pk}/generate-image/",
+            data='{"category": "Hackathon"}',
+            content_type="application/json",
+        )
+        self.assertEqual(gen.status_code, 200)
+        body = gen.json()["data"]
+        self.assertIn(body["image_source"], ("ai", "fallback"))
+        detail = self.client.get(f"/api/v1/events/{self.event.pk}/").json()["data"]
+        self.assertIn("image_url", detail)
+        self.assertIn("image_alt", detail)
+        self.assertIn("image_source", detail)

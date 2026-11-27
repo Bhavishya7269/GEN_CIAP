@@ -190,7 +190,13 @@ class Integrations(TestCase):
         self.assertEqual(self.client.delete(base).status_code, 204)
         self.assertEqual(
             {d.payload["event"] for d in Delivery.objects.filter(subscription=sub)},
-            set(hooks.TOPICS),
+            {
+                "event.created",
+                "event.updated",
+                "event.cancelled",
+                "registration.created",
+                "registration.cancelled",
+            },
         )
 
     def test_errors_and_role_checks(self):
@@ -226,7 +232,7 @@ class Integrations(TestCase):
         import json
 
         spec = json.loads(b"".join(schema.streaming_content))
-        self.assertEqual(sum(map(len, spec["paths"].values())), 25)
+        self.assertEqual(sum(map(len, spec["paths"].values())), 28)
 
     def test_notification_uses_utc_for_offset_inputs(self):
         from datetime import datetime

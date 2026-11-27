@@ -1,11 +1,16 @@
 {% extends "base.html" %}
+{% load tz %}
 {% block title %}Booking Confirmed · {{ event.title }}{% endblock %}
 {% block content %}
+{% timezone event_timezone %}
 <div class="pass-wrap">
   <div class="confirm-hero">
     <div class="confirm-icon">{% include "components/icon.html" with name="check" %}</div>
     <h1>You're registered!</h1>
     <p class="muted">Your seat is locked in and a confirmation has been added to your activity feed.</p>
+    {% if user.email or "@" in user.username %}
+    <p class="muted" style="margin-top:.35rem">Confirmation sent to <strong>{{ user.email|default:user.username }}</strong>.</p>
+    {% endif %}
   </div>
 
   <article class="event-pass" aria-label="Event registration pass">
@@ -24,7 +29,7 @@
       <div class="pass-details">
         <div>
           <small>Date &amp; Time</small>
-          <strong>{{ event.starts_at|date:"D, j M Y · H:i" }} UTC</strong>
+          <strong>{{ event.starts_at|date:"D, j M Y · H:i T" }}</strong>
         </div>
         <div>
           <small>Venue</small>
@@ -88,4 +93,5 @@
   setTimeout(function(){layer.innerHTML='';},2800);
 })();
 </script>
+{% endtimezone %}
 {% endblock %}

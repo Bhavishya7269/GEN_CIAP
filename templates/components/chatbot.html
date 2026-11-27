@@ -87,6 +87,33 @@
       skel.remove();
       if (!res.ok) throw new Error(json?.error?.message || 'Request failed');
       appendBubble(json.data.answer, 'bot');
+      if (Array.isArray(json.data.events) && json.data.events.length) {
+        const cards = document.createElement('div');
+        cards.style.cssText = 'display:grid;gap:.45rem;margin-top:.25rem';
+        json.data.events.forEach(ev => {
+          const a = document.createElement('a');
+          a.href = '/events/' + ev.id + '/';
+          a.style.cssText = 'display:flex;gap:.55rem;align-items:center;padding:.45rem;border:1px solid var(--line);border-radius:.65rem;background:var(--surface);text-decoration:none;color:var(--ink)';
+          const img = document.createElement('img');
+          img.src = ev.image_url || ('/events/fallback-preview.svg?category=' + encodeURIComponent(ev.category || 'Other') + '&title=' + encodeURIComponent(ev.title || ''));
+          img.alt = ev.image_alt || ('Illustration for the ' + (ev.category || 'Event') + ' event ' + (ev.title || ''));
+          img.width = 56; img.height = 38; img.loading = 'lazy';
+          img.style.cssText = 'width:3.5rem;height:2.4rem;object-fit:cover;border-radius:.4rem;flex-shrink:0';
+          const txt = document.createElement('div');
+          txt.style.cssText = 'min-width:0;font-size:.82rem';
+          const ttl = document.createElement('strong');
+          ttl.textContent = ev.title;
+          ttl.style.display = 'block';
+          const meta = document.createElement('span');
+          meta.className = 'muted';
+          meta.textContent = (ev.category || '') + ' · ' + (ev.venue || '');
+          txt.append(ttl, meta);
+          a.append(img, txt);
+          cards.appendChild(a);
+        });
+        log.append(cards);
+        log.scrollTop = log.scrollHeight;
+      }
       pendingToken = json.data.confirmation || null;
       confirmWrap.hidden = !pendingToken;
     } catch (err) {

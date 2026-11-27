@@ -6,7 +6,7 @@ import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env", override=True)
+load_dotenv(BASE_DIR / ".env", override=False)
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
     "django-insecure-campus-event-system-fallback-secret-key-2026",
@@ -47,6 +47,7 @@ DATABASES = {
 # A normal test run is isolated even when the local .env points to Neon.
 if sys.argv[1:2] == ["test"]:
     os.environ["GEMINI_API_KEY"] = ""
+    os.environ["EMAIL_PROVIDER"] = "disabled-in-tests"
     if not os.getenv("CAMPUS_TEST_DATABASE_URL"):
         DATABASES = {
             "default": {
@@ -89,6 +90,7 @@ MIDDLEWARE.append("django.contrib.messages.middleware.MessageMiddleware")
 MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 TEMPLATES[0]["OPTIONS"] = {
     "context_processors": [
+        "campus.email_content.timezone_context",
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",

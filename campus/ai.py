@@ -174,6 +174,7 @@ def chat(user, message):
     if not isinstance(ids, list) or not isinstance(fields, list):
         return {"answer": UNKNOWN}
     lines = []
+    matched_events = []
     for event in Event.objects.filter(
         pk__in=[i for i in ids if type(i) is int and i in by_id]
     ):
@@ -191,6 +192,18 @@ def chat(user, message):
                 value = getattr(event, field)
             facts.append(f"{field.replace('_', ' ')}: {value}")
         lines.append(event.title + (" — " + ", ".join(facts) if facts else ""))
+        matched_events.append(
+            {
+                "id": event.pk,
+                "title": event.title,
+                "category": event.category,
+                "venue": event.venue,
+                "starts_at": event.starts_at.isoformat(),
+                "image_url": event.image_url,
+                "image_alt": event.image_alt
+                or f"Illustration for the {event.category} event {event.title}",
+            }
+        )
     known_query = re.search(
         r"\b(where|when|venue|deadline|seats?|availability|list|show|start|time|date)\b",
         message,
@@ -204,6 +217,7 @@ def chat(user, message):
     return {
         "answer": prefix + ("\n".join(lines) or UNKNOWN),
         "source": "calendar" if call else "calendar fallback",
+        "events": matched_events[:4],
     }
 
 
@@ -287,37 +301,22 @@ _IMAGEN_URL = (
 )
 
 
-def generate_event_image(event):
+def generate_event_image(event, category_override=None):
     """
     Generate a poster-style cover image for an event using the Gemini Imagen API.
 
     Returns (image_bytes: bytes | None, error_message: str | None).
     image_bytes is a raw PNG; error_message is None on success.
-
-    Safety rules applied in the prompt:
-    - No text, words, or letters inside the image
-    - No real people's faces
-    - No logos or copyrighted characters
-    - No personal data from the student record
-    - person_generation set to DONT_ALLOW
     """
+    from .event_themes import build_image_prompt
+
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None, "GEMINI_API_KEY not configured."
 
-    # Build a safe, public prompt using only event metadata
+    category = (category_override or event.category or "Other").strip()
     description_excerpt = safe_text(event.description[:200]).strip()
-    prompt = (
-        f"Vibrant, modern poster-style illustration for a university campus event. "
-        f"Category: {event.category}. "
-        f"Visual mood and theme inspired by: {description_excerpt}. "
-        f"Style: festival poster art, abstract geometric shapes, bold gradient colors, "
-        f"dynamic composition, celebration and campus energy. "
-        f"Important: NO text, NO words, NO letters, NO logos, NO brand marks, "
-        f"NO real people's faces, NO copyrighted characters, NO violence, "
-        f"NO offensive content. Abstract art only. "
-        f"Horizontal format, vibrant and welcoming."
-    )
+    prompt = build_image_prompt(safe_text(event.title), category, description_excerpt)
 
     body = {
         "prompt": prompt,

@@ -18,8 +18,18 @@ from rest_framework.views import APIView, exception_handler
 
 from . import ai, hooks
 from .api import serialize
+from .email_delivery import schedule_changed
 from .forms import EventForm
-from .models import AiQuota, ApiKey, Attempt, Event, Notice, Subscription
+from .models import (
+    AiQuota,
+    ApiKey,
+    Attempt,
+    EmailLog,
+    Event,
+    Notice,
+    Registration,
+    Subscription,
+)
 from .services import Conflict, broadcast, change_seat, locked_event
 from .views import catalogue
 
@@ -28,6 +38,7 @@ SCOPES = (
     "events:write",
     "registration:write",
     "registration:read",
+    "email_logs:read",
     "registrants:read",
     "notices:read",
     "hooks:manage",
@@ -179,6 +190,7 @@ class Events(Endpoint):
         event = locked_event(pk) if pk else None
         if event and event.cancelled:
             raise Conflict("Event is cancelled.")
+        previous_start = event.starts_at if event else None
         allowed = EventForm.Meta.fields
         if set(r.data) - set(allowed):
             raise Invalid("Unknown event fields.")
@@ -193,6 +205,7 @@ class Events(Endpoint):
             raise Invalid(form.errors.get_json_data())
         event = form.save()
         if pk:
+            schedule_changed(event, previous_start)
             broadcast(event, ai.notice("update", event))
         hooks.publish("event.updated" if pk else "event.created", event)
         return ok(serialize(event), 200 if pk else 201)
@@ -205,6 +218,7 @@ class Events(Endpoint):
             event.cancelled = True
             event.save(update_fields=["cancelled"])
             broadcast(event, ai.notice("cancellation", event))
+            schedule_changed(event, event.starts_at)
             hooks.publish("event.cancelled", event)
         return Response(status=204)
 
@@ -222,7 +236,16 @@ class Seat(Endpoint):
     def post(self, r, pk):
         access(r, "registration:write")
         change_seat(pk, r.user)
-        return ok({"event_id": pk, "registered": True}, 201)
+        reg = Registration.objects.filter(event_id=pk, student=r.user).first()
+        return ok(
+            {
+                "event_id": pk,
+                "registered": True,
+                "confirmation_sent": bool(reg and reg.confirmation_sent_at),
+                "reminder_sent": bool(reg and reg.reminder_sent_at),
+            },
+            201,
+        )
 
     def delete(self, r, pk):
         access(r, "registration:write")
@@ -233,7 +256,21 @@ class Seat(Endpoint):
 class Mine(Endpoint):
     def get(self, r):
         access(r, "registration:read")
-        return page(r, Event.objects.filter(registrations__student=r.user), serialize)
+
+        def serialize_mine(reg):
+            item = serialize(reg.event)
+            item["registration_id"] = reg.pk
+            item["confirmation_sent"] = bool(reg.confirmation_sent_at)
+            item["reminder_sent"] = bool(reg.reminder_sent_at)
+            return item
+
+        return page(
+            r,
+            Registration.objects.filter(student=r.user)
+            .select_related("event")
+            .order_by("event__starts_at", "event_id"),
+            serialize_mine,
+        )
 
 
 class Notifications(Endpoint):
@@ -418,44 +455,143 @@ class GenerateImage(Endpoint):
     """
     POST /api/v1/events/{id}/generate-image/
     Generate and store a cover image for an event using Gemini Imagen.
+    Accepts optional {"category": "..."} override.
     Requires events:write scope (admin only).
-    Free-tier model: imagen-3.0-fast-generate-001
-    Verify at: https://ai.google.dev/gemini-api/docs/image-generation
     """
 
     @transaction.atomic
     def post(self, r, pk):
-        import base64
+        from .event_themes import default_image_alt, generate_category_svg_bytes
+        from .image_storage import store_event_image
 
         access(r, "events:write", staff=True)
         ai_limit(r.user)
         event = get_object_or_404(Event, pk=pk)
-        image_bytes, error = ai.generate_event_image(event)
+        override = None
+        if isinstance(r.data, dict) and "category" in r.data:
+            if set(r.data) - {"category"}:
+                raise Invalid("Only optional category override is supported.")
+            override = string(r.data, "category", 60)
+        elif isinstance(r.data, dict) and r.data:
+            raise Invalid("Only optional category override is supported.")
+
+        cat = override or event.category
+        alt = default_image_alt(cat, event.title)
+        image_bytes, error = ai.generate_event_image(event, category_override=override)
         if image_bytes:
-            event.image_data = base64.b64encode(image_bytes).decode()
-            event.image_url = f"/events/{pk}/image.png"
-            event.image_alt = (
-                f"AI-generated cover illustration for {event.title} — {event.category}"
-            )
-            event.save(update_fields=["image_data", "image_url", "image_alt"])
+            store_event_image(event, image_bytes, "image/png", source="ai", alt_text=alt)
             return ok(
                 {
                     "image_url": event.image_url,
                     "image_alt": event.image_alt,
+                    "image_source": event.image_source,
                     "source": "gemini",
                 },
                 201,
             )
-        # Fallback: return friendly error; template SVG fallback is used in the UI
+        svg_bytes = generate_category_svg_bytes(cat, event.title)
+        store_event_image(event, svg_bytes, "image/svg+xml", source="fallback", alt_text=alt)
         return ok(
             {
-                "image_url": "",
-                "image_alt": "",
+                "image_url": event.image_url,
+                "image_alt": event.image_alt,
+                "image_source": event.image_source,
                 "source": "fallback",
                 "message": (
                     f"Image generation is currently unavailable ({error}). "
-                    "The event will show a category-themed illustration automatically. "
-                    "You can try again later or upload your own image URL."
+                    "Your event is using the matching category fallback illustration."
                 ),
             }
         )
+
+
+class EmailLogs(Endpoint):
+    def get(self, r, pk):
+        access(r, "email_logs:read", staff=True)
+        event = get_object_or_404(Event, pk=pk)
+
+        def serialize_log(row):
+            return dict(
+                id=row.pk,
+                registration_id=row.registration_id,
+                event_id=row.event_id,
+                type=row.type,
+                status=row.status,
+                attempts=row.attempts,
+                recipient=row.to_email,
+                error_message=row.error_message,
+                provider_message_id=row.provider_message_id,
+                created_at=row.created_at,
+                sent_at=row.sent_at,
+            )
+
+        return page(
+            r, EmailLog.objects.filter(event=event).order_by("-id"), serialize_log
+        )
+
+
+class AdminEmailLogs(Endpoint):
+    def get(self, r):
+        access(r, "email_logs:read", staff=True)
+        qs = EmailLog.objects.all().order_by("-id")
+        event_id = r.query_params.get("event_id", "").strip()
+        status = r.query_params.get("status", "").strip()
+        kind = r.query_params.get("type", "").strip()
+        if event_id.isdecimal():
+            qs = qs.filter(event_id=int(event_id))
+        if status:
+            qs = qs.filter(status=status)
+        if kind:
+            qs = qs.filter(type=kind)
+
+        def serialize_log(row):
+            return dict(
+                id=row.pk,
+                registration_id=row.registration_id,
+                user_id=row.user_id,
+                event_id=row.event_id,
+                type=row.type,
+                status=row.status,
+                attempts=row.attempts,
+                recipient=row.to_email,
+                error_message=row.error_message,
+                provider_message_id=row.provider_message_id,
+                created_at=row.created_at,
+                sent_at=row.sent_at,
+            )
+
+        return page(r, qs, serialize_log)
+
+
+class ResendConfirmation(Endpoint):
+    def post(self, r, pk):
+        from .email_delivery import dispatch, new_log
+
+        access(r, "events:write", staff=True)
+        reg = get_object_or_404(
+            Registration.objects.select_related("event", "student"), pk=pk
+        )
+        if reg.event.cancelled:
+            raise Conflict("Event is cancelled.")
+        row = EmailLog.objects.filter(
+            registration=reg, type="confirmation", version=reg.event.schedule_version
+        ).first()
+        if not row:
+            row = new_log(reg, reg.event, "confirmation")
+            row.save()
+        elif row.status == "sent":
+            return ok(
+                {"email_log_id": row.pk, "status": row.status, "already_sent": True}
+            )
+        else:
+            EmailLog.objects.filter(pk=row.pk).update(
+                status="queued",
+                attempts=0,
+                due_at=timezone.now(),
+                claim=None,
+                claimed_at=None,
+                error_message="",
+            )
+        dispatch(row.pk)
+        row.refresh_from_db()
+        return ok({"email_log_id": row.pk, "status": row.status})

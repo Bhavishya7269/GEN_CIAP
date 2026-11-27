@@ -62,9 +62,31 @@ sub = dict(
     events=array({"type": "string", "enum": list(TOPICS)}),
 )
 schemas = {
-    "EventInput": obj(event),
-    "EventPatch": obj(event, []),
-    "Event": obj(dict(event, id=INTEGER, cancelled=BOOLEAN)),
+    "EmailLog": obj(
+        dict(
+            id=INTEGER,
+            type=STRING,
+            status=STRING,
+            attempts=INTEGER,
+            recipient=STRING,
+            error_message=STRING,
+            created_at=DATETIME,
+            sent_at={"type": ["string", "null"], "format": "date-time"},
+        )
+    ),
+    "EventInput": obj(dict(event, location_url=STRING), list(event)),
+    "EventPatch": obj(dict(event, location_url=STRING), []),
+    "Event": obj(
+        dict(
+            event,
+            id=INTEGER,
+            cancelled=BOOLEAN,
+            location_url=STRING,
+            image_url=STRING,
+            image_alt=STRING,
+            image_source={"type": "string", "enum": ["uploaded", "ai", "fallback"]},
+        )
+    ),
     "KeyInput": obj({"name": STRING, "scopes": key["scopes"]}),
     "Key": obj(key),
     "IssuedKey": obj(dict(key, key=STRING)),
@@ -151,7 +173,14 @@ ops = {
         "Reserve a seat for the authenticated principal",
         "registration:write",
         None,
-        obj(dict(event_id=INTEGER, registered=BOOLEAN)),
+        obj(
+            dict(
+                event_id=INTEGER,
+                registered=BOOLEAN,
+                confirmation_sent=BOOLEAN,
+                reminder_sent=BOOLEAN,
+            )
+        ),
         201,
     ),
     "Seat.delete": (
@@ -173,6 +202,27 @@ ops = {
         "notices:read",
         None,
         array(ref("Notice")),
+        200,
+    ),
+    "EmailLogs.get": (
+        "List event email logs (organizers)",
+        "email_logs:read",
+        None,
+        array(ref("EmailLog")),
+        200,
+    ),
+    "AdminEmailLogs.get": (
+        "List all email logs with optional filters (organizers)",
+        "email_logs:read",
+        None,
+        array(ref("EmailLog")),
+        200,
+    ),
+    "ResendConfirmation.post": (
+        "Resend confirmation email for a registration (organizers)",
+        "events:write",
+        None,
+        obj(dict(email_log_id=INTEGER, status=STRING)),
         200,
     ),
     "Registrants.get": (
@@ -255,12 +305,18 @@ ops = {
         200,
     ),
     "GenerateImage.post": (
-        "Generate AI cover image for an event",
+        "Generate AI cover image for an event (with optional category override)",
         "events:write",
-        None,
+        obj({"category": STRING}, []),
         obj(
-            dict(image_url=STRING, image_alt=STRING, source=STRING, message=STRING),
-            ["image_url", "image_alt", "source"],
+            dict(
+                image_url=STRING,
+                image_alt=STRING,
+                image_source=STRING,
+                source=STRING,
+                message=STRING,
+            ),
+            ["image_url", "image_alt", "image_source", "source"],
         ),
         201,
     ),

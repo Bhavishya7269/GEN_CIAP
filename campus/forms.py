@@ -8,6 +8,7 @@ from .models import Event
 class Signup(forms.Form):
     name = forms.CharField(max_length=150)
     email = forms.EmailField(max_length=150)
+    confirm_email = forms.EmailField(max_length=150, label="Confirm Email")
     department = forms.CharField(max_length=100)
     year = forms.IntegerField(min_value=1, max_value=12)
     password = forms.CharField(
@@ -29,6 +30,10 @@ class Signup(forms.Form):
 
     def clean(self):
         data = super().clean()
+        email = (data.get("email") or "").lower()
+        confirm_email = (data.get("confirm_email") or "").lower()
+        if email and confirm_email and email != confirm_email:
+            self.add_error("confirm_email", "Email addresses do not match.")
         password = data.get("password")
         confirm = data.get("confirm_password")
         if password and confirm and password != confirm:
@@ -79,6 +84,7 @@ class EventForm(forms.ModelForm):
             "starts_at",
             "deadline",
             "venue",
+            "location_url",
             "category",
             "capacity",
         ]
@@ -92,6 +98,12 @@ class EventForm(forms.ModelForm):
             )
             for key in ("starts_at", "deadline")
         }
+
+    def clean_location_url(self):
+        url = self.cleaned_data.get("location_url", "")
+        if url and not url.lower().startswith(("https://", "http://")):
+            raise forms.ValidationError("Use an HTTP or HTTPS link.")
+        return url
 
     def clean(self):
         data = super().clean()

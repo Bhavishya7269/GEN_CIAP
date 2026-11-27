@@ -19,6 +19,9 @@ from django.utils import timezone
 from .models import Attempt, Delivery, Subscription
 
 TOPICS = (
+    "email.sent",
+    "email.failed",
+    "reminder.due",
     "event.created",
     "event.updated",
     "event.cancelled",
@@ -73,7 +76,7 @@ def enqueue(sub, topic, data):
     return Delivery.objects.create(subscription=sub, payload=payload, due=now)
 
 
-def publish(topic, event, extra=None):
+def publish(topic, event, extra=None, *, immediate=True):
     data = dict(
         event_id=event.pk,
         title=event.title,
@@ -84,6 +87,8 @@ def publish(topic, event, extra=None):
     for sub in Subscription.objects.filter(active=True):
         if topic in sub.events:
             enqueue(sub, topic, data)
+    if not immediate:
+        return
     first = (
         Delivery.objects.filter(
             state="pending", due__lte=timezone.now(), subscription__active=True

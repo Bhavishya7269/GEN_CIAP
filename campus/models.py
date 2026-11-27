@@ -9,6 +9,11 @@ class Profile(models.Model):
     year = models.PositiveSmallIntegerField()
 
 
+class EmailPreference(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    reminder_emails = models.BooleanField(default=True)
+
+
 class Event(models.Model):
     title = models.CharField(max_length=140)
     description = models.TextField(max_length=3000)
@@ -18,12 +23,20 @@ class Event(models.Model):
     category = models.CharField(max_length=60)
     capacity = models.PositiveIntegerField()
     cancelled = models.BooleanField(default=False)
+    schedule_version = models.PositiveIntegerField(default=1)
+    location_url = models.URLField(blank=True, default="")
     seed_slug = models.CharField(max_length=40, null=True, unique=True)
     # Cover image: image_url is a path (/events/{pk}/image.png) or external https:// URL.
     # image_data stores the raw image bytes as base64 (PNG or SVG). Empty = use template fallback.
     image_url = models.CharField(max_length=500, blank=True, default="")
     image_alt = models.CharField(max_length=300, blank=True, default="")
     image_data = models.TextField(blank=True, default="")
+    image_source = models.CharField(
+        max_length=16,
+        blank=True,
+        default="fallback",
+        choices=[("uploaded", "uploaded"), ("ai", "ai"), ("fallback", "fallback")],
+    )
 
     class Meta:
         ordering = ["starts_at", "id"]
@@ -38,6 +51,9 @@ class Event(models.Model):
 
 
 class Registration(models.Model):
+    confirmation_sent_at = models.DateTimeField(null=True)
+    reminder_sent_at = models.DateTimeField(null=True)
+    reminder_attempts = models.PositiveSmallIntegerField(default=0)
     student = models.ForeignKey(User, on_delete=models.CASCADE)
     event = models.ForeignKey(
         Event, related_name="registrations", on_delete=models.PROTECT
@@ -117,3 +133,39 @@ class PasswordResetToken(models.Model):
     expires = models.DateTimeField()
     used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EmailLog(models.Model):
+    TYPES = ("confirmation", "reminder", "event_updated", "event_cancelled", "waitlist")
+    registration = models.ForeignKey(Registration, null=True, on_delete=models.SET_NULL)
+    event = models.ForeignKey(Event, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    type = models.CharField(max_length=20, choices=[(v, v) for v in TYPES])
+    version = models.PositiveIntegerField(default=1)
+    to_email = models.CharField(max_length=254)  # Masked display address.
+    recipient_digest = models.CharField(max_length=64)
+    status = models.CharField(max_length=8, default="queued")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    error_message = models.CharField(max_length=150, blank=True)
+    provider_message_id = models.CharField(max_length=160, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True)
+    due_at = models.DateTimeField(db_index=True)
+    claim = models.UUIDField(null=True)
+    claimed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "email_logs"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["registration", "type", "version"],
+                name="unique_registration_email",
+            ),
+        ]
+
+
+class EmailDispatchState(models.Model):
+    # Shared rate and rolling send budget across all serverless instances.
+    last_run = models.DateTimeField(null=True)
+    pause_until = models.DateTimeField(null=True)
+    reservations = models.JSONField(default=list)

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Email logs{% endblock %}
+{% block content %}
+<h1>Email logs</h1>
+<p><a href="{% url 'organizer_dashboard' %}">Organizer Hub</a></p>
+<form method="get" class="panel">
+<label>Event <select name="event"><option value="">All events</option>
+{% for event in events %}<option value="{{ event.pk }}" {% if event.pk|stringformat:"s" == event_id %}selected{% endif %}>{{ event.title }}</option>{% endfor %}</select></label>
+<label>Status <select name="status"><option value="">All statuses</option>
+<option {% if status == 'failed' %}selected{% endif %}>failed</option><option {% if status == 'queued' %}selected{% endif %}>queued</option><option {% if status == 'sent' %}selected{% endif %}>sent</option></select></label>
+<button>Filter</button></form>
+<p>{{ counts.sent }} sent · <a href="?event={{ event_id|urlencode }}&amp;status=failed">{{ counts.failed }} failed</a></p>
+<div class="table-wrap"><table class="data-table"><thead><tr><th>Event</th><th>Recipient</th><th>Email</th><th>Status</th><th>Attempts</th><th>Action</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{ row.event.title }}</td><td>{{ row.to_email }}</td><td>{{ row.type }}</td><td><span class="badge {% if row.status == 'sent' %}badge-sent{% elif row.status == 'failed' %}badge-failed{% else %}badge-pending{% endif %}">{{ row.status|title }}</span>{% if row.error_message %} <span class="muted">{{ row.error_message }}</span>{% endif %}{% if row.provider_message_id %}<br><small>Receipt {{ row.provider_message_id }}</small>{% endif %}</td><td>{{ row.attempts }}</td><td>
+{% if row.status == 'failed' and row.registration_id %}<form action="{% url 'email_resend' row.pk %}" method="post">{% csrf_token %}<button>Resend</button></form>{% endif %}
+</td></tr>{% empty %}<tr><td colspan="6">No matching emails.</td></tr>{% endfor %}</tbody></table></div>
+{% if page.has_previous %}<a href="?event={{ event_id|urlencode }}&amp;status={{ status|urlencode }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+{% if page.has_next %}<a href="?event={{ event_id|urlencode }}&amp;status={{ status|urlencode }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+{% if events %}<form action="{% url 'email_test' %}" method="post" class="panel">{% csrf_token %}
+<label>Preview event <select name="event">{% for event in events %}<option value="{{ event.pk }}">{{ event.title }}</option>{% endfor %}</select></label>
+<button>Send test email to myself</button></form>{% endif %}
+{% endblock %}
+

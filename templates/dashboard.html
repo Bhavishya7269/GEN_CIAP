@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% load tz %}
 {% block title %}My Activity{% endblock %}
 {% block content %}
+{% timezone event_timezone %}
 <div class="page-head">
   <div>
     <h1>My activity</h1>
@@ -9,24 +11,35 @@
   <a class="button secondary" href="/#events">Discover more events</a>
 </div>
 
+<form class="panel" method="post" action="{% url 'email_preferences' %}">
+  {% csrf_token %}
+  <label><input type="checkbox" name="reminders" {% if reminders %}checked{% endif %}> Email me 30 minutes before events</label>
+  <button class="button sm secondary">Save preference</button>
+</form>
 <div class="grid">
   <section class="panel">
     <h2 style="margin-top:0">My registrations</h2>
     <div class="feed-list">
       {% for seat in seats %}
       <div class="feed-item">
-        <div class="feed-item-head">
-          <strong><a href="{% url 'detail' seat.event_id %}">{{ seat.event.title }}</a></strong>
-          {% if seat.event.cancelled %}
-          <span class="badge badge-cancelled">Cancelled</span>
-          {% else %}
-          <span class="badge badge-open">Confirmed</span>
-          {% endif %}
-        </div>
-        <p class="muted" style="font-size:.9rem">{{ seat.event.venue }} · {{ seat.event.starts_at|date:"j M Y, H:i" }} UTC</p>
-        <div class="actions" style="margin:.6rem 0 0">
-          <a class="button sm secondary" href="{% url 'booked' seat.event_id %}">View Pass</a>
-          <a class="button sm ghost" href="{% url 'detail' seat.event_id %}">Event Page</a>
+        <div style="display:flex;gap:.85rem;align-items:flex-start">
+          <img src="{% if seat.event.image_url %}{{ seat.event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ seat.event.category|urlencode }}&amp;title={{ seat.event.title|urlencode }}{% endif %}" alt="{{ seat.event.image_alt|default:'Illustration for the '|add:seat.event.category|add:' event '|add:seat.event.title }}" width="80" height="54" loading="lazy" style="width:5rem;height:3.4rem;object-fit:cover;border-radius:.5rem;flex-shrink:0">
+          <div style="flex:1;min-width:0">
+            <div class="feed-item-head">
+              <strong><a href="{% url 'detail' seat.event_id %}">{{ seat.event.title }}</a></strong>
+              {% if seat.event.cancelled %}
+              <span class="badge badge-cancelled">Cancelled</span>
+              {% else %}
+              <span class="badge badge-open">Confirmed</span>
+              {% endif %}
+            </div>
+            <p class="muted" style="font-size:.9rem">{{ seat.event.venue }} · {{ seat.event.starts_at|date:"j M Y, H:i T" }}</p>
+            <p>Confirmation email · {{ seat.confirmation_status }}<br>Reminder · {{ seat.reminder_status }}</p>
+            <div class="actions" style="margin:.6rem 0 0">
+              <a class="button sm secondary" href="{% url 'booked' seat.event_id %}">View Pass</a>
+              <a class="button sm ghost" href="{% url 'detail' seat.event_id %}">Event Page</a>
+            </div>
+          </div>
         </div>
       </div>
       {% empty %}
@@ -44,7 +57,7 @@
       {% for notice in notices %}
       <div class="feed-item">
         <p style="margin-top:0">{{ notice.message }}</p>
-        <small>{{ notice.created_at|date:"j M Y, H:i" }} UTC · <a href="{% url 'detail' notice.event_id %}">View event</a></small>
+        <small>{{ notice.created_at|date:"j M Y, H:i T" }} · <a href="{% url 'detail' notice.event_id %}">View event</a></small>
       </div>
       {% empty %}
       <div class="feed-item" style="text-align:center;padding:2rem">
@@ -54,4 +67,5 @@
     </div>
   </section>
 </div>
+{% endtimezone %}
 {% endblock %}

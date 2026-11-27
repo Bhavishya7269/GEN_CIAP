@@ -39,7 +39,21 @@ def change_seat(pk, user, cancel=False):
             raise Conflict("Registration has closed for this event.")
         if event.registrations.count() >= event.capacity:
             raise Conflict("All seats have been taken.")
-        Registration.objects.create(student=user, event=event)
+        from django.core.exceptions import ValidationError
+        from django.core.validators import validate_email
+
+        from .email_delivery import queue_confirmation, recipient
+
+        address = recipient(user)
+        if address:
+            try:
+                validate_email(address)
+            except ValidationError as exc:
+                raise Conflict(
+                    "Your account needs a valid email address to register."
+                ) from exc
+        booked = Registration.objects.create(student=user, event=event)
+        queue_confirmation(booked)
         message = f"Your seat is confirmed for {event.title} at {event.venue}."
     from . import ai, hooks
 
