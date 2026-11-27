@@ -6,12 +6,14 @@
 <tr><td style="background:#5a39bb;color:#fff;padding:16px 24px;font-weight:bold">Campus Calendar</td></tr>
 <tr><td style="padding:24px;overflow-wrap:anywhere">
 <p style="margin-top:0">{{ greeting }},</p><p>{{ line }}</p>
-<p style="color:#5a39bb;margin-bottom:4px">{{ heading }}</p>
+<p style="color:#5a39bb;margin-bottom:4px">{{ heading }}{% if status_label %} · <strong>{{ status_label }}</strong>{% endif %}</p>
 <h1 style="font-size:24px;line-height:1.25;margin:0">{{ title }}</h1>
+{% if pass_code %}<p style="margin:6px 0;font-family:monospace;font-weight:bold;color:#211834">Booking ID: {{ pass_code }}</p>{% endif %}
 <p>{{ when }}<br>{{ venue }}</p>
 {% if location %}<p><a href="{{ location }}">Open location or meeting link</a></p>{% endif %}
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#5a39bb" style="border-radius:6px">
 <a href="{{ link }}" style="display:inline-block;color:white;font-weight:bold;text-decoration:none;padding:12px 18px">{{ label }}</a>
 </td></tr></table>
+<p style="margin-top:12px;font-size:14px"><a href="{{ activity_link }}">Open My Activity Dashboard</a></p>
 {% if note %}<p style="font-size:14px">{{ note }}</p>{% endif %}
 </td></tr></table></td></tr></table></body></html>

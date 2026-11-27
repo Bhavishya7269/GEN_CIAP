@@ -174,6 +174,7 @@ def choices(data, key, allowed):
 class Health(Endpoint):
     def get(self, r):
         from django.db import connection
+        from .email_delivery import email_config_status
 
         Event.objects.exists()
         return ok(
@@ -182,6 +183,7 @@ class Health(Endpoint):
                 "storage": "postgresql"
                 if connection.vendor == "postgresql"
                 else "ephemeral_sqlite",
+                "email": email_config_status(),
             }
         )
 

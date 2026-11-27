@@ -266,8 +266,126 @@ def _submit_resend(message, before_data):
         raise Uncertain from exc
 
 
+def email_config_status():
+    """Return non-secret diagnostic status for configured mail provider."""
+    provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    if provider == "resend" or (
+        (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
+        and not os.getenv("SMTP_HOST")
+        and provider != "brevo"
+    ):
+        missing = []
+        if not (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY")):
+            missing.append("RESEND_API_KEY")
+        if not (os.getenv("EMAIL_FROM_ADDRESS") or "").strip():
+            missing.append("EMAIL_FROM_ADDRESS")
+        return {"provider": "resend", "configured": not missing, "missing": missing}
+    if provider == "brevo":
+        missing = []
+        if not (os.getenv("BREVO_API_KEY") or os.getenv("EMAIL_API_KEY")):
+            missing.append("BREVO_API_KEY")
+        if not (os.getenv("EMAIL_FROM_ADDRESS") or "").strip():
+            missing.append("EMAIL_FROM_ADDRESS")
+        return {"provider": "brevo", "configured": not missing, "missing": missing}
+    if provider not in ("gmail", "smtp"):
+        return {
+            "provider": provider or "unset",
+            "configured": False,
+            "missing": ["EMAIL_PROVIDER"],
+        }
+    host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
+    user = (os.getenv("SMTP_USER") or "").strip()
+    password = (os.getenv("SMTP_PASS") or "").strip()
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or user).strip()
+    missing = [
+        k
+        for k, v in (
+            ("SMTP_HOST", host),
+            ("SMTP_USER", user),
+            ("SMTP_PASS", password),
+            ("EMAIL_FROM_ADDRESS", sender),
+        )
+        if not v
+    ]
+    return {"provider": provider, "configured": not missing, "missing": missing}
+
+
+def _submit_brevo(message, before_data):
+    import base64
+    import json
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request, urlopen
+
+    api_key = (os.getenv("BREVO_API_KEY") or os.getenv("EMAIL_API_KEY") or "").strip()
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    from_name = (os.getenv("EMAIL_FROM_NAME") or "Campus Calendar").strip()
+    if not api_key or not sender:
+        raise EmailConfigError("Missing env: BREVO_API_KEY/EMAIL_FROM_ADDRESS")
+
+    text_body = ""
+    html_body = ""
+    attachments = []
+    for part in message.walk():
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        disp = part.get_content_disposition()
+        if disp == "attachment":
+            attachments.append(
+                {
+                    "name": part.get_filename() or "event.ics",
+                    "content": base64.b64encode(part.get_payload(decode=True) or b"").decode("ascii"),
+                }
+            )
+        elif ctype == "text/plain" and not text_body:
+            text_body = part.get_content()
+        elif ctype == "text/html" and not html_body:
+            html_body = part.get_content()
+
+    to_addr = (
+        message["To"].addresses[0].addr_spec
+        if hasattr(message["To"], "addresses")
+        else str(message["To"])
+    )
+    payload = {
+        "sender": {"name": from_name, "email": sender},
+        "to": [{"email": to_addr}],
+        "subject": str(message["Subject"]),
+        "textContent": text_body or str(message["Subject"]),
+    }
+    if html_body:
+        payload["htmlContent"] = html_body
+    if attachments:
+        payload["attachment"] = attachments
+
+    before_data()
+    req = Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urlopen(req, timeout=8) as resp:
+            data = json.load(resp)
+            return str(data.get("messageId", ""))[:160]
+    except HTTPError as exc:
+        body = exc.read(200).decode(errors="replace")
+        logger.error("Brevo API error %s: %s", exc.code, body)
+        raise OSError(f"Brevo API rejected ({exc.code})") from exc
+    except URLError as exc:
+        logger.error("Brevo network error: %s", exc.reason)
+        raise Uncertain from exc
+
+
 def submit(message, before_data):
     provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    if provider == "brevo":
+        return _submit_brevo(message, before_data)
     if provider == "resend" or (
         (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
         and not os.getenv("SMTP_HOST")
@@ -275,7 +393,7 @@ def submit(message, before_data):
         return _submit_resend(message, before_data)
     if provider not in ("gmail", "smtp"):
         logger.error("Unsupported EMAIL_PROVIDER=%r", provider)
-        raise EmailConfigError("Email service is not configured")
+        raise EmailConfigError(f"Unsupported EMAIL_PROVIDER: {provider}")
     host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
     user = (os.getenv("SMTP_USER") or "").strip()
     password = (os.getenv("SMTP_PASS") or "").strip()
@@ -294,7 +412,7 @@ def submit(message, before_data):
     ]
     if missing:
         logger.error("Missing email environment variable(s): %s", ", ".join(missing))
-        raise EmailConfigError("Email service is not configured")
+        raise EmailConfigError(f"Missing env: {', '.join(missing)}")
     port = int(os.getenv("SMTP_PORT", "587"))
     ctx = ssl.create_default_context()
     smtp = (

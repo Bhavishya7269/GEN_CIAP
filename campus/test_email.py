@@ -402,9 +402,9 @@ class EmailProviderTests(TestCase):
             row.refresh_from_db()
             self.assertEqual(row.status, "failed")
             self.assertNotIn("KeyError", row.error_message)
-            self.assertIn(
+            self.assertTrue(
+                row.error_message.startswith(("Missing env:", "Email service", "Temporary", "Unsupported")),
                 row.error_message,
-                ("Email service is not configured", "Temporary delivery error"),
             )
 
         self.client.force_login(student)

@@ -160,8 +160,17 @@ def message_for(kind, event, name, recipient, key):
         venue=event.venue,
         greeting="Hi " + name if name else "Hi there",
         line=personal_line(kind, event, name),
-        label="View my registration" if is_pass else "View event",
+        label="View Digital Event Pass" if is_pass else "View event",
         link=link,
+        activity_link=base + reverse("dashboard"),
+        pass_code=(
+            f"PASS #{int(key):04d}"
+            if is_pass and str(key).isdigit()
+            else f"PASS #{key}"
+            if is_pass
+            else ""
+        ),
+        status_label="Seat Confirmed" if is_pass else "",
         location=location,
         heading=SUBJECT[kind],
         note="To cancel, open the event page and withdraw your registration. You can turn reminder emails off in My activity."
