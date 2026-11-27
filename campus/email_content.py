@@ -128,9 +128,18 @@ def calendar_file(event, base):
 
 def message_for(kind, event, name, recipient, key):
     validate_email(recipient)
-    sender = os.environ["EMAIL_FROM_ADDRESS"]
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    if not sender:
+        raise ValueError("Email service is not configured")
     validate_email(sender)
-    base = os.environ["APP_BASE_URL"].rstrip("/")
+    base = (
+        os.getenv("APP_BASE_URL")
+        or (
+            f"https://{os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or os.getenv('VERCEL_URL')}"
+            if os.getenv("VERCEL_PROJECT_PRODUCTION_URL") or os.getenv("VERCEL_URL")
+            else ""
+        )
+    ).rstrip("/")
     if urlsplit(base).scheme not in ("http", "https") or not urlsplit(base).hostname:
         raise ValueError("Invalid base URL")
     name = next(iter((name or "").split()), "")
