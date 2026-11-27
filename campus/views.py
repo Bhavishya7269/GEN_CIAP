@@ -157,11 +157,23 @@ def account(request, mode):
                 messages.success(request, "Account created! Welcome to Campus Calendar.")
                 return redirect(next_url or "home")
         else:
-            user = auth.authenticate(
-                request, username=d["email"].lower(), password=d["password"]
+            raw_email = d["email"].strip().lower()
+            candidate = User.objects.filter(
+                Q(username__iexact=raw_email) | Q(email__iexact=raw_email)
+            ).first()
+            user = (
+                auth.authenticate(
+                    request, username=candidate.username, password=d["password"]
+                )
+                if candidate
+                else None
             )
             if user:
                 auth.login(request, user)
+                messages.success(
+                    request,
+                    f"Logged in as {user.email or user.username}.",
+                )
                 return redirect(next_url or "home")
             form.add_error(None, "Invalid email or password. Please try again.")
     return render(
@@ -299,12 +311,20 @@ def seat(request, pk, cancel=False):
 
 @login_required
 def booked(request, pk):
+    from .email_delivery import recipient
+    from .models import EmailLog
+
     event = get_object_or_404(Event, pk=pk)
     registration = Registration.objects.filter(event=event, student=request.user).first()
     if not registration:
         messages.info(request, "You do not have an active registration for this event.")
         return redirect("detail", pk=pk)
     taken = event.registrations.count()
+    confirmation_log = (
+        EmailLog.objects.filter(registration=registration, type="confirmation")
+        .order_by("-id")
+        .first()
+    )
     return render(
         request,
         "booked.html",
@@ -313,6 +333,8 @@ def booked(request, pk):
             "registration": registration,
             "taken": taken,
             "remaining": max(0, event.capacity - taken),
+            "user_email": recipient(request.user),
+            "confirmation_log": confirmation_log,
         },
     )
 

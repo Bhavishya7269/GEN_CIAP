@@ -8,8 +8,14 @@
     <div class="confirm-icon">{% include "components/icon.html" with name="check" %}</div>
     <h1>You're registered!</h1>
     <p class="muted">Your seat is locked in and a confirmation has been added to your activity feed.</p>
-    {% if user.email or "@" in user.username %}
-    <p class="muted" style="margin-top:.35rem">Confirmation sent to <strong>{{ user.email|default:user.username }}</strong>.</p>
+    {% if user_email %}
+      {% if confirmation_log and confirmation_log.status == "sent" %}
+      <p class="notice" style="background:var(--success-bg);color:var(--success);margin-top:.75rem">Confirmation email sent to <strong>{{ user_email }}</strong>.</p>
+      {% elif confirmation_log and confirmation_log.status == "failed" %}
+      <p class="notice" style="background:var(--warning-bg);color:var(--warning);margin-top:.75rem">Seat confirmed! Email to <strong>{{ user_email }}</strong> could not be delivered yet ({{ confirmation_log.error_message|default:"will retry automatically" }}).</p>
+      {% else %}
+      <p class="muted" style="margin-top:.35rem">Confirmation email queued for <strong>{{ user_email }}</strong>.</p>
+      {% endif %}
     {% endif %}
   </div>
 
