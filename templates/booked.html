@@ -12,7 +12,7 @@
       {% if confirmation_log and confirmation_log.status == "sent" %}
       <p class="notice" style="background:var(--success-bg);color:var(--success);margin-top:.75rem">Confirmation email sent to <strong>{{ user_email }}</strong>.</p>
       {% elif confirmation_log and confirmation_log.status == "failed" %}
-      <p class="notice" style="background:var(--warning-bg);color:var(--warning);margin-top:.75rem">Seat confirmed! Email to <strong>{{ user_email }}</strong> could not be delivered yet ({{ confirmation_log.error_message|default:"will retry automatically" }}).</p>
+      <p class="notice" style="background:var(--warning-bg);color:var(--warning);margin-top:.75rem">Seat confirmed! We couldn't send the confirmation email to <strong>{{ user_email }}</strong> right now, but your pass is saved in My Activity.</p>
       {% else %}
       <p class="muted" style="margin-top:.35rem">Confirmation email queued for <strong>{{ user_email }}</strong>.</p>
       {% endif %}

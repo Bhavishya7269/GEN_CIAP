@@ -377,6 +377,76 @@ class EventEmails(TestCase):
         self.assertEqual(resend.json()["data"]["status"], "sent")
 
 
+class EmailProviderTests(TestCase):
+    def test_missing_smtp_env_never_exposes_keyerror_and_keeps_booking(self):
+        event = event_at(timezone.now() + timedelta(days=2))
+        student = User.objects.create_user(
+            "stu_cfg@example.test", email="stu_cfg@example.test"
+        )
+        seat = Registration.objects.create(student=student, event=event)
+        with patch.dict(
+            os.environ,
+            {
+                "EMAIL_PROVIDER": "gmail",
+                "SMTP_HOST": "",
+                "SMTP_USER": "",
+                "SMTP_PASS": "",
+                "EMAIL_FROM_ADDRESS": "",
+                "RESEND_API_KEY": "",
+                "EMAIL_API_KEY": "",
+            },
+        ):
+            row = mail.new_log(seat, event, "confirmation")
+            row.save()
+            mail.dispatch(row.pk)
+            row.refresh_from_db()
+            self.assertEqual(row.status, "failed")
+            self.assertNotIn("KeyError", row.error_message)
+            self.assertIn(
+                row.error_message,
+                ("Email service is not configured", "Temporary delivery error"),
+            )
+
+        self.client.force_login(student)
+        booked_page = self.client.get(f"/events/{event.pk}/booked/")
+        self.assertEqual(booked_page.status_code, 200)
+        self.assertNotContains(booked_page, "KeyError")
+
+    def test_resend_provider_submission(self):
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["Subject"] = "Test Subject"
+        msg["To"] = "student@example.test"
+        msg.set_content("Plain body")
+        msg.add_alternative("<p>HTML body</p>", subtype="html")
+
+        class FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b'{"id":"re_12345"}'
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "EMAIL_PROVIDER": "resend",
+                    "RESEND_API_KEY": "re_test_key",
+                    "EMAIL_FROM_ADDRESS": "events@example.test",
+                },
+            ),
+            patch("urllib.request.urlopen", return_value=FakeResp()) as mock_open,
+        ):
+            msg_id = mail.submit(msg, lambda: None)
+            self.assertEqual(msg_id, "re_12345")
+            mock_open.assert_called_once()
+
+
 @skipUnless(
     connection.vendor == "postgresql", "Uses independent PostgreSQL connections"
 )

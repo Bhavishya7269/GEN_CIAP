@@ -60,18 +60,24 @@ if sys.argv[1:2] == ["test"]:
         DATABASES = {
             "default": dj_database_url.parse(os.environ["CAMPUS_TEST_DATABASE_URL"])
         }
-if os.getenv("VERCEL") and not os.getenv("DATABASE_URL"):
-    import logging
-
-    logging.getLogger("campus").warning(
-        "DATABASE_URL is not set on Vercel; falling back to ephemeral /tmp/campus.sqlite3."
-    )
+if os.getenv("VERCEL") and sys.argv[1:2] != ["test"]:
+    if (
+        not os.getenv("DATABASE_URL")
+        or DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql"
+    ):
+        raise RuntimeError(
+            "Production requires DATABASE_URL (Neon PostgreSQL) in Vercel Environment Variables."
+        )
+    if not os.getenv("DJANGO_SECRET_KEY"):
+        raise RuntimeError(
+            "Production requires DJANGO_SECRET_KEY in Vercel Environment Variables."
+        )
 CSRF_FAILURE_VIEW = "campus.api.csrf_error"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = bool(os.getenv("VERCEL"))
 SECURE_PROXY_SSL_HEADER = (
     ("HTTP_X_FORWARDED_PROTO", "https") if os.getenv("VERCEL") else None
 )
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",

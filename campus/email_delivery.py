@@ -194,12 +194,106 @@ class Uncertain(Exception):
     pass
 
 
+class EmailConfigError(Exception):
+    pass
+
+
+def _submit_resend(message, before_data):
+    import base64
+    import json
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request, urlopen
+
+    api_key = (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY") or "").strip()
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    from_name = (os.getenv("EMAIL_FROM_NAME") or "Campus Calendar").strip()
+    if not api_key or not sender:
+        logger.error("Resend configuration incomplete (RESEND_API_KEY/EMAIL_FROM_ADDRESS).")
+        raise EmailConfigError("Email service is not configured")
+
+    text_body = ""
+    html_body = ""
+    attachments = []
+    for part in message.walk():
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        disp = part.get_content_disposition()
+        if disp == "attachment":
+            attachments.append(
+                {
+                    "filename": part.get_filename() or "event.ics",
+                    "content": base64.b64encode(part.get_payload(decode=True) or b"").decode("ascii"),
+                }
+            )
+        elif ctype == "text/plain" and not text_body:
+            text_body = part.get_content()
+        elif ctype == "text/html" and not html_body:
+            html_body = part.get_content()
+
+    payload = {
+        "from": f"{from_name} <{sender}>",
+        "to": [message["To"].addresses[0].addr_spec if hasattr(message["To"], "addresses") else str(message["To"])],
+        "subject": str(message["Subject"]),
+        "text": text_body or str(message["Subject"]),
+    }
+    if html_body:
+        payload["html"] = html_body
+    if attachments:
+        payload["attachments"] = attachments
+
+    before_data()
+    req = Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "CampusCalendar/1.0",
+        },
+    )
+    try:
+        with urlopen(req, timeout=8) as resp:
+            data = json.load(resp)
+            return str(data.get("id", ""))[:160]
+    except HTTPError as exc:
+        body = exc.read(200).decode(errors="replace")
+        logger.error("Resend API error %s: %s", exc.code, body)
+        raise OSError(f"Email provider rejected request ({exc.code})") from exc
+    except URLError as exc:
+        logger.error("Resend network error: %s", exc.reason)
+        raise Uncertain from exc
+
+
 def submit(message, before_data):
-    provider = os.getenv("EMAIL_PROVIDER", "gmail")
+    provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    if provider == "resend" or (
+        (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
+        and not os.getenv("SMTP_HOST")
+    ):
+        return _submit_resend(message, before_data)
     if provider not in ("gmail", "smtp"):
-        raise ValueError("Unknown mail provider")
+        logger.error("Unsupported EMAIL_PROVIDER=%r", provider)
+        raise EmailConfigError("Email service is not configured")
+    host = (os.getenv("SMTP_HOST") or "").strip()
+    user = (os.getenv("SMTP_USER") or "").strip()
+    password = (os.getenv("SMTP_PASS") or "").strip()
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    missing = [
+        k
+        for k, v in (
+            ("SMTP_HOST", host),
+            ("SMTP_USER", user),
+            ("SMTP_PASS", password),
+            ("EMAIL_FROM_ADDRESS", sender),
+        )
+        if not v
+    ]
+    if missing:
+        logger.error("Missing email environment variable(s): %s", ", ".join(missing))
+        raise EmailConfigError("Email service is not configured")
     port = int(os.getenv("SMTP_PORT", "587"))
-    host = os.environ["SMTP_HOST"]
     ctx = ssl.create_default_context()
     smtp = (
         smtplib.SMTP_SSL(host, port, timeout=5, context=ctx)
@@ -209,8 +303,8 @@ def submit(message, before_data):
     try:
         if port != 465:
             smtp.starttls(context=ctx)
-        smtp.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
-        code, reply = smtp.mail(os.environ["EMAIL_FROM_ADDRESS"])
+        smtp.login(user, password)
+        code, reply = smtp.mail(sender)
         if code != 250:
             raise smtplib.SMTPResponseException(code, reply)
         code, reply = smtp.rcpt(message["To"].addresses[0].addr_spec)
@@ -311,8 +405,11 @@ def dispatch(pk):
         return False
     except Uncertain:
         error = UNKNOWN
+    except EmailConfigError as exc:
+        error = str(exc)[:150]
     except Exception as exc:
-        error = type(exc).__name__
+        logger.warning("Email %s failed (%s): %s", pk, type(exc).__name__, exc)
+        error = "Temporary delivery error"
         if isinstance(exc, smtplib.SMTPResponseException):
             error = f"SMTP {exc.smtp_code}"
             if (

@@ -273,11 +273,11 @@ def forgot_password(request):
                 )
             reset_path = reverse("reset_password", args=[raw])
             full_reset_url = request.build_absolute_uri(reset_path)
-            smtp_ready = all(
-                os.getenv(k)
-                for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM_ADDRESS")
+            mail_ready = bool(os.getenv("EMAIL_FROM_ADDRESS")) and (
+                bool(os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
+                or all(os.getenv(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS"))
             )
-            if smtp_ready:
+            if mail_ready:
                 try:
                     from email.message import EmailMessage
                     from .email_delivery import submit
