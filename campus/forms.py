@@ -23,8 +23,10 @@ class Signup(forms.Form):
     )
 
     def clean_email(self):
-        email = self.cleaned_data["email"].lower()
-        if User.objects.filter(username=email).exists():
+        from django.db.models import Q
+
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
 

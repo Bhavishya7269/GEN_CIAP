@@ -173,8 +173,17 @@ def choices(data, key, allowed):
 
 class Health(Endpoint):
     def get(self, r):
+        from django.db import connection
+
         Event.objects.exists()
-        return ok({"status": "ok"})
+        return ok(
+            {
+                "status": "ok",
+                "storage": "postgresql"
+                if connection.vendor == "postgresql"
+                else "ephemeral_sqlite",
+            }
+        )
 
 
 class Events(Endpoint):
