@@ -17,6 +17,7 @@ urlpatterns = [
     path("me/", v.dashboard, name="dashboard"),
     path("events/<int:pk>/register/", v.seat, name="register"),
     path("events/<int:pk>/booked/", v.booked, name="booked"),
+    path("events/<int:pk>/retry-email/", v.retry_confirmation_email, name="retry_email"),
     path("events/<int:pk>/withdraw/", v.seat, {"cancel": True}, name="withdraw"),
     path("organizer/", v.organizer_dashboard, name="organizer_dashboard"),
     path("organizer/new/", v.edit, name="new"),

@@ -128,7 +128,9 @@ def calendar_file(event, base):
 
 def message_for(kind, event, name, recipient, key):
     validate_email(recipient)
-    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    sender = (
+        os.getenv("EMAIL_FROM_ADDRESS") or os.getenv("SMTP_USER") or ""
+    ).strip()
     if not sender:
         raise ValueError("Email service is not configured")
     validate_email(sender)

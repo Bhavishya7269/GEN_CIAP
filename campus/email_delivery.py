@@ -276,10 +276,12 @@ def submit(message, before_data):
     if provider not in ("gmail", "smtp"):
         logger.error("Unsupported EMAIL_PROVIDER=%r", provider)
         raise EmailConfigError("Email service is not configured")
-    host = (os.getenv("SMTP_HOST") or "").strip()
+    host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
     user = (os.getenv("SMTP_USER") or "").strip()
     password = (os.getenv("SMTP_PASS") or "").strip()
-    sender = (os.getenv("EMAIL_FROM_ADDRESS") or "").strip()
+    if provider == "gmail":
+        password = password.replace(" ", "")
+    sender = (os.getenv("EMAIL_FROM_ADDRESS") or user).strip()
     missing = [
         k
         for k, v in (
@@ -296,13 +298,15 @@ def submit(message, before_data):
     port = int(os.getenv("SMTP_PORT", "587"))
     ctx = ssl.create_default_context()
     smtp = (
-        smtplib.SMTP_SSL(host, port, timeout=5, context=ctx)
+        smtplib.SMTP_SSL(host, port, timeout=10, context=ctx)
         if port == 465
-        else smtplib.SMTP(host, port, timeout=5)
+        else smtplib.SMTP(host, port, timeout=10)
     )
     try:
+        smtp.ehlo()
         if port != 465:
             smtp.starttls(context=ctx)
+            smtp.ehlo()
         smtp.login(user, password)
         code, reply = smtp.mail(sender)
         if code != 250:
@@ -407,23 +411,29 @@ def dispatch(pk):
         error = UNKNOWN
     except EmailConfigError as exc:
         error = str(exc)[:150]
+    except smtplib.SMTPResponseException as exc:
+        logger.exception("Email %s SMTP error %s", pk, exc.smtp_code)
+        error = f"SMTP {exc.smtp_code}"
+        if (
+            exc.smtp_code in (421, 450, 451, 452, 454)
+            or b"limit" in (exc.smtp_error or b"").lower()
+        ):
+            pause = (
+                timedelta(hours=24)
+                if b"limit" in (exc.smtp_error or b"").lower()
+                else timedelta(minutes=5)
+            )
+            EmailDispatchState.objects.filter(pk=1).update(
+                pause_until=timezone.now() + pause
+            )
     except Exception as exc:
-        logger.warning("Email %s failed (%s): %s", pk, type(exc).__name__, exc)
-        error = "Temporary delivery error"
-        if isinstance(exc, smtplib.SMTPResponseException):
-            error = f"SMTP {exc.smtp_code}"
-            if (
-                exc.smtp_code in (421, 450, 451, 452, 454)
-                or b"limit" in exc.smtp_error.lower()
-            ):
-                pause = (
-                    timedelta(hours=24)
-                    if b"limit" in exc.smtp_error.lower()
-                    else timedelta(minutes=5)
-                )
-                EmailDispatchState.objects.filter(pk=1).update(
-                    pause_until=timezone.now() + pause
-                )
+        logger.exception("Email %s failed (%s)", pk, type(exc).__name__)
+        if isinstance(exc, TimeoutError):
+            error = "Connection timed out"
+        elif isinstance(exc, OSError):
+            error = f"Network error ({type(exc).__name__})"[:150]
+        else:
+            error = "Temporary delivery error"
     now = timezone.now()
     with transaction.atomic():
         status = "failed" if error else "sent"

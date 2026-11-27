@@ -411,6 +411,12 @@ class EmailProviderTests(TestCase):
         booked_page = self.client.get(f"/events/{event.pk}/booked/")
         self.assertEqual(booked_page.status_code, 200)
         self.assertNotContains(booked_page, "KeyError")
+        self.assertContains(booked_page, "Retry Confirmation Email")
+
+        # Retrying never creates a duplicate registration
+        retry_res = self.client.post(f"/events/{event.pk}/retry-email/", follow=True)
+        self.assertEqual(retry_res.status_code, 200)
+        self.assertEqual(Registration.objects.filter(student=student, event=event).count(), 1)
 
     def test_resend_provider_submission(self):
         from email.message import EmailMessage

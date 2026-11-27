@@ -423,6 +423,51 @@ def booked(request, pk):
 
 
 @login_required
+@require_POST
+def retry_confirmation_email(request, pk):
+    from .email_delivery import dispatch, new_log
+    from .models import EmailLog
+
+    event = get_object_or_404(Event, pk=pk)
+    registration = Registration.objects.filter(
+        event=event, student=request.user
+    ).first()
+    if not registration:
+        messages.error(request, "You do not have an active registration for this event.")
+        return redirect("detail", pk=pk)
+    row = (
+        EmailLog.objects.filter(registration=registration, type="confirmation")
+        .order_by("-id")
+        .first()
+    )
+    if row and row.status == "sent":
+        messages.info(request, "Your confirmation email was already sent.")
+        return redirect("booked", pk=pk)
+    if not row:
+        row = new_log(registration, event, "confirmation")
+        row.save()
+    else:
+        EmailLog.objects.filter(pk=row.pk).update(
+            status="queued",
+            attempts=0,
+            due_at=timezone.now(),
+            claim=None,
+            claimed_at=None,
+            error_message="",
+        )
+    dispatch(row.pk)
+    row.refresh_from_db()
+    if row.status == "sent":
+        messages.success(request, "Confirmation email sent!")
+    else:
+        messages.warning(
+            request,
+            "We still couldn't reach the mail server. Your booking remains confirmed.",
+        )
+    return redirect("booked", pk=pk)
+
+
+@login_required
 def dashboard(request):
     from .email_views import dashboard_context
 
