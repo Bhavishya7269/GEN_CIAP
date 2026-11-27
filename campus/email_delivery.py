@@ -289,7 +289,7 @@ def email_config_status():
         return {"provider": "brevo", "configured": not missing, "missing": missing}
     if provider not in ("gmail", "smtp"):
         return {
-            "provider": provider or "unset",
+            "provider": "invalid",
             "configured": False,
             "missing": ["EMAIL_PROVIDER"],
         }
@@ -392,8 +392,8 @@ def submit(message, before_data):
     ):
         return _submit_resend(message, before_data)
     if provider not in ("gmail", "smtp"):
-        logger.error("Unsupported EMAIL_PROVIDER=%r", provider)
-        raise EmailConfigError(f"Unsupported EMAIL_PROVIDER: {provider}")
+        logger.error("Unsupported EMAIL_PROVIDER configured")
+        raise EmailConfigError("Unsupported EMAIL_PROVIDER")
     host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
     user = (os.getenv("SMTP_USER") or "").strip()
     password = (os.getenv("SMTP_PASS") or "").strip()
