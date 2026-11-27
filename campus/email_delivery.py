@@ -61,7 +61,16 @@ def queue_confirmation(seat):
 
 
 def kick(pk):
-    # A short best-effort first attempt. A cold/frozen function can leave it to cron.
+    # On Vercel serverless, background threads freeze once the response returns,
+    # so run the first attempt synchronously inside try/except (non-blocking on failure).
+    if os.getenv("VERCEL"):
+        try:
+            dispatch(pk)
+        except Exception as exc:
+            logger.error("Email worker %s: %s", pk, type(exc).__name__)
+        return
+
+    # Locally, a short best-effort background attempt keeps form submit snappy.
     if not immediate_slots.acquire(blocking=False):
         return
 
@@ -193,9 +202,9 @@ def submit(message, before_data):
     host = os.environ["SMTP_HOST"]
     ctx = ssl.create_default_context()
     smtp = (
-        smtplib.SMTP_SSL(host, port, timeout=2, context=ctx)
+        smtplib.SMTP_SSL(host, port, timeout=5, context=ctx)
         if port == 465
-        else smtplib.SMTP(host, port, timeout=2)
+        else smtplib.SMTP(host, port, timeout=5)
     )
     try:
         if port != 465:
