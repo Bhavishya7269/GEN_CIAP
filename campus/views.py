@@ -220,7 +220,7 @@ def account(request, mode, token=None):
             try:
                 with transaction.atomic():
                     user = User.objects.create_user(
-                        username=d["email"],
+                        username=d["username"],
                         email=d["email"],
                         first_name=d["name"],
                         password=d["password"],

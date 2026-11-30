@@ -70,6 +70,7 @@ class CampusTests(TestCase):
         mail = self.capture_account_mail()
         data = dict(
             name="Demo Student",
+            username="demo_student2",
             email="Student2@example.test",
             age=12,
             password="testing local account",
@@ -100,13 +101,23 @@ class CampusTests(TestCase):
         self.client.post("/logout/")
         self.assertEqual(self.client.get("/me/").status_code, 302)
         self.assertRedirects(self.client.post("/login/", data), "/me/")
+        # Also verify logging in with the distinct username works
+        self.client.post("/logout/")
+        self.assertRedirects(
+            self.client.post(
+                "/login/",
+                dict(email="demo_student2", password="testing local account"),
+            ),
+            "/me/",
+        )
 
     def test_signup_fields_and_age_boundaries(self):
         page = self.client.get("/signup/")
         self.assertNotContains(page, "confirm_email")
         self.assertContains(page, 'type="email"', count=1)
         fields = page.context["form"]
-        self.assertEqual(fields["email"].field.widget.attrs["autocomplete"], "username")
+        self.assertEqual(fields["username"].field.widget.attrs["autocomplete"], "username")
+        self.assertEqual(fields["email"].field.widget.attrs["autocomplete"], "email")
         self.assertEqual(fields["department"].field.widget.attrs["autocomplete"], "off")
         self.assertTrue(
             all(
@@ -126,6 +137,7 @@ class CampusTests(TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         data = dict(
             name="Testing Student",
+            username="age_student",
             email="age@example.test",
             department="Arts",
             year=1,
@@ -150,6 +162,7 @@ class CampusTests(TestCase):
         mail.side_effect = OSError("delivery failed")
         data = dict(
             name="Retry Student",
+            username="retry_student",
             department="Arts",
             year=2,
             age=18,
@@ -257,6 +270,7 @@ class CampusTests(TestCase):
     def test_signup_confirm_password_validation(self):
         mismatch = dict(
             name="Mismatch User",
+            username="mismatch_user",
             email="mismatch@example.test",
             age=18,
             department="Science",
@@ -267,10 +281,11 @@ class CampusTests(TestCase):
         res = self.client.post("/signup/", mismatch)
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "Passwords do not match.")
-        self.assertFalse(User.objects.filter(username="mismatch@example.test").exists())
+        self.assertFalse(User.objects.filter(username="mismatch_user").exists())
 
         duplicate = dict(
             name="Dup",
+            username="dup_user",
             email="student@example.test",
             age=18,
             department="Science",
@@ -298,6 +313,7 @@ class CampusTests(TestCase):
             "/signup/",
             dict(
                 name="Redirect Student",
+                username="redir_student",
                 email="redir@example.test",
                 age=18,
                 department="CS",

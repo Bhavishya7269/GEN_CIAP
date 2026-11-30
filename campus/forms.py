@@ -25,7 +25,20 @@ class Signup(forms.Form):
         ),
     )
     email = forms.EmailField(
-        max_length=150, widget=forms.EmailInput(attrs={"autocomplete": "username"})
+        max_length=150, widget=forms.EmailInput(attrs={"autocomplete": "email"})
+    )
+    username = forms.RegexField(
+        regex=r"^[a-zA-Z0-9_.-]+$",
+        min_length=3,
+        max_length=150,
+        label="Username",
+        help_text="3–150 characters: letters, numbers, or . _ - (different from your email).",
+        widget=forms.TextInput(
+            attrs={"autocomplete": "username", "autocapitalize": "none"}
+        ),
+        error_messages={
+            "invalid": "Use only letters, numbers, dots, underscores, or hyphens.",
+        },
     )
     password = forms.CharField(
         min_length=10,
@@ -40,6 +53,12 @@ class Signup(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         label="Confirm Password",
     )
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("This username is already taken.")
+        return username
 
     def clean_email(self):
         from django.db.models import Q
