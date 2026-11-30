@@ -266,9 +266,23 @@ def _submit_resend(message, before_data):
         raise Uncertain from exc
 
 
+def _resolve_provider():
+    provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    if provider in ("gmail", "smtp", "resend", "brevo"):
+        return provider
+    # If EMAIL_PROVIDER has an unexpected value, auto-detect from configured credentials
+    if os.getenv("SMTP_HOST") and os.getenv("SMTP_USER") and os.getenv("SMTP_PASS"):
+        return "gmail" if "gmail" in os.getenv("SMTP_HOST", "").lower() else "smtp"
+    if os.getenv("RESEND_API_KEY"):
+        return "resend"
+    if os.getenv("BREVO_API_KEY"):
+        return "brevo"
+    return provider
+
+
 def email_config_status():
     """Return non-secret diagnostic status for configured mail provider."""
-    provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    provider = _resolve_provider()
     if provider == "resend" or (
         (os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
         and not os.getenv("SMTP_HOST")
@@ -383,7 +397,7 @@ def _submit_brevo(message, before_data):
 
 
 def submit(message, before_data):
-    provider = os.getenv("EMAIL_PROVIDER", "gmail").strip().lower()
+    provider = _resolve_provider()
     if provider == "brevo":
         return _submit_brevo(message, before_data)
     if provider == "resend" or (

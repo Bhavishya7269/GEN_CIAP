@@ -47,7 +47,12 @@ DATABASES = {
 # A normal test run is isolated even when the local .env points to Neon.
 if sys.argv[1:2] == ["test"]:
     os.environ["GEMINI_API_KEY"] = ""
+    # The transport can auto-detect providers. Isolate every credential source.
+    for name in ("SMTP_USER", "SMTP_PASS", "RESEND_API_KEY", "BREVO_API_KEY", "EMAIL_API_KEY", "EMAIL_HOST"):
+        os.environ.pop(name, None)
     os.environ["EMAIL_PROVIDER"] = "disabled-in-tests"
+    os.environ["EMAIL_FROM_ADDRESS"] = "campus@example.test"
+    os.environ["APP_BASE_URL"] = "https://campus.example.test"
     if not os.getenv("CAMPUS_TEST_DATABASE_URL"):
         DATABASES = {
             "default": {
@@ -72,6 +77,15 @@ if os.getenv("VERCEL") and sys.argv[1:2] != ["test"]:
         raise RuntimeError(
             "Production requires DJANGO_SECRET_KEY in Vercel Environment Variables."
         )
+if os.getenv("EMAIL_HOST"):
+    EMAIL_HOST = os.environ["EMAIL_HOST"]
+    EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
+    EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "").lower() in ("1", "true")
+    EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "").lower() in ("1", "true")
+    EMAIL_TIMEOUT = 10
+
 CSRF_FAILURE_VIEW = "campus.api.csrf_error"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = bool(os.getenv("VERCEL"))
 SECURE_PROXY_SSL_HEADER = (

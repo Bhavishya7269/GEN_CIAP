@@ -1,11 +1,15 @@
+import hashlib
+import re
 from datetime import timedelta
+from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from .models import Event, Notice
+from .models import Event, Notice, PasswordResetToken, Profile
 from .services import Conflict, change_seat
 
 
@@ -52,11 +56,22 @@ class CampusTests(TestCase):
             with self.assertRaises(Conflict):
                 change_seat(self.event.pk, self.student)
 
+    def capture_account_mail(self):
+        transport = patch("campus.account_email.email_delivery.submit")
+        self.addCleanup(transport.stop)
+        return transport.start()
+
+    def mailed_path(self, transport):
+        message = transport.call_args.args[0]
+        url = urlsplit(message.get_content().strip().splitlines()[-1])
+        return url.path + (f"?{url.query}" if url.query else "")
+
     def test_signup_session_login_logout(self):
+        mail = self.capture_account_mail()
         data = dict(
             name="Demo Student",
             email="Student2@example.test",
-            confirm_email="Student2@example.test",
+            age=12,
             password="testing local account",
             confirm_password="testing local account",
             department="Arts",
@@ -64,12 +79,140 @@ class CampusTests(TestCase):
             is_staff=True,
         )
         self.assertRedirects(self.client.post("/signup/", data), "/login/")
-        self.assertRedirects(self.client.post("/login/", data), "/me/")
+        user = User.objects.get(email="student2@example.test")
+        self.assertFalse(user.is_active)
+        self.assertEqual(user.profile.age, 12)
+        self.assertTrue(user.check_password(data["password"]))
+        self.assertNotEqual(user.password, data["password"])
+        self.assertContains(
+            self.client.post("/login/", data), "Open the verification link"
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(mail.call_count, 1)
+        self.assertEqual(str(mail.call_args.args[0]["To"]), user.email)
+        link = self.mailed_path(mail)
+        self.assertContains(self.client.get(link), "Verify email and log in")
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertRedirects(self.client.post(link, data), "/me/")
         self.assertContains(self.client.get("/me/"), "My registrations")
         self.assertEqual(self.client.get("/organizer/new/").status_code, 403)
         self.client.post("/logout/")
         self.assertEqual(self.client.get("/me/").status_code, 302)
         self.assertRedirects(self.client.post("/login/", data), "/me/")
+
+    def test_signup_fields_and_age_boundaries(self):
+        page = self.client.get("/signup/")
+        self.assertNotContains(page, "confirm_email")
+        self.assertContains(page, 'type="email"', count=1)
+        fields = page.context["form"]
+        self.assertEqual(fields["email"].field.widget.attrs["autocomplete"], "username")
+        self.assertEqual(fields["department"].field.widget.attrs["autocomplete"], "off")
+        self.assertTrue(
+            all(
+                fields[name].field.widget.attrs["autocomplete"] == "new-password"
+                for name in ("password", "confirm_password")
+            )
+        )
+        self.assertEqual(
+            fields["age"].field.widget.attrs, {"step": 1, "min": 12, "max": 120}
+        )
+        login = self.client.get("/login/").context["form"]
+        self.assertEqual(
+            login["password"].field.widget.attrs["autocomplete"], "current-password"
+        )
+        self.assertEqual(login["email"].field.widget.attrs["autocomplete"], "username")
+        ids = [field.id_for_label for form in (fields, login) for field in form]
+        self.assertEqual(len(ids), len(set(ids)))
+        data = dict(
+            name="Testing Student",
+            email="age@example.test",
+            department="Arts",
+            year=1,
+            password="testing local account",
+            confirm_password="testing local account",
+        )
+        mail = self.capture_account_mail()
+        for value in ("", "-1", "0", "11", "12.5", "121", "999999", "abc"):
+            with self.subTest(age=value):
+                response = self.client.post("/signup/", dict(data, age=value))
+                self.assertContains(
+                    response, "Enter your age as a whole number from 12 to 120."
+                )
+                self.assertFalse(User.objects.filter(email=data["email"]).exists())
+        mail.assert_not_called()
+        self.assertRedirects(
+            self.client.post("/signup/", dict(data, age=120)), "/login/"
+        )
+
+    def test_pending_account_delivery_failure_retry_and_expiry(self):
+        mail = self.capture_account_mail()
+        mail.side_effect = OSError("delivery failed")
+        data = dict(
+            name="Retry Student",
+            department="Arts",
+            year=2,
+            age=18,
+            email="retry@example.test",
+            password="testing local account",
+            confirm_password="testing local account",
+        )
+        response = self.client.post("/signup/", data, follow=True)
+        self.assertContains(response, "could not send the verification email")
+        self.assertNotContains(response, "/verify-email/")
+        user = User.objects.get(email=data["email"])
+        self.assertFalse(user.is_active)
+        mail.side_effect = None
+        Profile.objects.filter(user=user).update(
+            verification_requested_at=timezone.now() - timedelta(minutes=2)
+        )
+        self.assertContains(
+            self.client.post("/login/", dict(data, password="wrong")),
+            "Invalid email/username",
+        )
+        self.assertEqual(mail.call_count, 1)
+        self.assertContains(
+            self.client.post("/login/", data), "Open the verification link"
+        )
+        self.assertEqual(mail.call_count, 2)
+        link = self.mailed_path(mail)
+        with patch(
+            "django.core.signing.time.time",
+            return_value=timezone.now().timestamp() + 86401,
+        ):
+            self.assertRedirects(self.client.post(link, data), "/login/")
+        self.assertContains(
+            self.client.post(link, dict(data, password="wrong")),
+            "Invalid email/username",
+        )
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertRedirects(self.client.post(link, data), "/me/")
+        self.assertRedirects(self.client.get(link), "/login/")
+
+    def test_disabled_legacy_account_stays_disabled(self):
+        self.student.set_password("legacy-password")
+        self.student.is_active = False
+        self.student.save()
+        mail = self.capture_account_mail()
+        credentials = {"email": self.student.username, "password": "legacy-password"}
+        self.assertContains(
+            self.client.post("/login/", credentials), "Invalid email/username"
+        )
+        self.client.post("/forgot-password/", credentials)
+        mail.assert_not_called()
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_recovery_delivery_failure_keeps_link_private(self):
+        mail = self.capture_account_mail()
+        mail.side_effect = OSError("delivery failed")
+        known = self.client.post("/forgot-password/", {"email": self.student.username})
+        unknown = self.client.post(
+            "/forgot-password/", {"email": "missing@example.test"}
+        )
+        self.assertEqual(known.content, unknown.content)
+        self.assertNotContains(known, "/reset-password/")
+        mail.assert_called_once()
 
     def test_organizer_workflow(self):
         self.client.force_login(self.staff)
@@ -115,7 +258,7 @@ class CampusTests(TestCase):
         mismatch = dict(
             name="Mismatch User",
             email="mismatch@example.test",
-            confirm_email="mismatch@example.test",
+            age=18,
             department="Science",
             year=1,
             password="valid-password-123",
@@ -126,22 +269,10 @@ class CampusTests(TestCase):
         self.assertContains(res, "Passwords do not match.")
         self.assertFalse(User.objects.filter(username="mismatch@example.test").exists())
 
-        email_mismatch = dict(
-            name="Email Mismatch",
-            email="one@example.test",
-            confirm_email="two@example.test",
-            department="Science",
-            year=1,
-            password="valid-password-123",
-            confirm_password="valid-password-123",
-        )
-        res_em = self.client.post("/signup/", email_mismatch)
-        self.assertContains(res_em, "Email addresses do not match.")
-
         duplicate = dict(
             name="Dup",
             email="student@example.test",
-            confirm_email="student@example.test",
+            age=18,
             department="Science",
             year=1,
             password="valid-password-123",
@@ -151,6 +282,7 @@ class CampusTests(TestCase):
         self.assertContains(res_dup, "An account with this email already exists.")
 
     def test_event_login_and_signup_preserves_next_redirect(self):
+        mail = self.capture_account_mail()
         event_url = f"/events/{self.event.pk}/"
         detail_res = self.client.get(event_url)
         self.assertContains(detail_res, f"/login/?next={event_url}")
@@ -167,7 +299,7 @@ class CampusTests(TestCase):
             dict(
                 name="Redirect Student",
                 email="redir@example.test",
-                confirm_email="redir@example.test",
+                age=18,
                 department="CS",
                 year=3,
                 password="strong-password-123",
@@ -175,11 +307,11 @@ class CampusTests(TestCase):
                 next=event_url,
             ),
         )
-        self.assertRedirects(signup_res, f"/login/?next={event_url}")
+        self.assertEqual(unquote(signup_res.url), f"/login/?next={event_url}")
 
         # Login via preserved next redirects straight back to event page
         login_res = self.client.post(
-            "/login/",
+            self.mailed_path(mail),
             dict(
                 email="redir@example.test",
                 password="strong-password-123",
@@ -201,10 +333,7 @@ class CampusTests(TestCase):
         self.assertRedirects(evil_res, "/me/")
 
     def test_forgot_and_reset_password_flow(self):
-        import hashlib
-        import re
-        from datetime import timedelta
-        from campus.models import PasswordResetToken
+        mail = self.capture_account_mail()
 
         # Unknown email does not crash or leak link
         unknown_res = self.client.post(
@@ -218,15 +347,20 @@ class CampusTests(TestCase):
             "/forgot-password/", {"email": "student@example.test"}
         )
         self.assertEqual(ok_res.status_code, 200)
-        match = re.search(r"/reset-password/([A-Za-z0-9_-]+)/", ok_res.content.decode())
+        self.assertNotContains(ok_res, "/reset-password/")
+        match = re.fullmatch(
+            r"/reset-password/([A-Za-z0-9_-]+)/", self.mailed_path(mail)
+        )
         self.assertIsNotNone(match)
         reset_path = match.group(0)
-        token = match.group(1)
 
         # Mismatching passwords rejected
         bad_reset = self.client.post(
             reset_path,
-            {"password": "new-secure-password-1", "confirm_password": "other-password-2"},
+            {
+                "password": "new-secure-password-1",
+                "confirm_password": "other-password-2",
+            },
         )
         self.assertEqual(bad_reset.status_code, 200)
         self.assertContains(bad_reset, "Passwords do not match.")

@@ -1,15 +1,12 @@
 import hashlib
-import os
 import secrets
 import time
 from datetime import timedelta
-from urllib.parse import quote
 
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
-from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -19,7 +16,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import ai, hooks
+from . import account_email, ai, hooks
 from .email_delivery import schedule_changed
 from .forms import (
     Announcement,
@@ -134,7 +131,11 @@ def _safe_next(request):
 
 def _login_rate_key(request, identifier):
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
+    ip = (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else request.META.get("REMOTE_ADDR", "")
+    )
     return hashlib.sha256(f"{ip}:{identifier}".encode()).hexdigest()
 
 
@@ -165,12 +166,53 @@ def _clear_login_failures(key):
     LoginAttempt.objects.filter(key=key).delete()
 
 
-def account(request, mode):
+def _login_candidate(identifier):
+    # Prefer the actual username, including case-sensitive legacy handles.
+    users = User.objects
+    exact = users.filter(username=identifier).first()
+    if exact:
+        return exact
+    candidates = list(
+        users.filter(Q(username__iexact=identifier) | Q(email__iexact=identifier))[:2]
+    )
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def account(request, mode, token=None):
     signup = mode == "signup"
     next_url = _safe_next(request)
+    identity = account_email.verification_identity(token) if token else None
+    if token and not identity:
+        messages.error(
+            request,
+            "This verification link is invalid or expired. Sign in to request a fresh link.",
+        )
+        return redirect(
+            reverse("login", query={"next": next_url} if next_url else None)
+        )
+    if (
+        identity
+        and not Profile.objects.filter(
+            user_id=identity[0],
+            user__email=identity[1],
+            user__is_active=False,
+            verification_requested_at__isnull=False,
+        ).exists()
+    ):
+        messages.info(
+            request,
+            "This verification link is no longer needed or valid. Please log in.",
+        )
+        return redirect(
+            reverse("login", query={"next": next_url} if next_url else None)
+        )
     form = (Signup if signup else Login)(
-        request.POST if request.method == "POST" else None
+        request.POST if request.method == "POST" else None,
+        auto_id=f"{mode}_%s",
+        initial={"email": identity[1]} if identity else None,
     )
+    if identity:
+        form.fields["email"].disabled = True
     status_code = 200
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
@@ -182,24 +224,33 @@ def account(request, mode):
                         email=d["email"],
                         first_name=d["name"],
                         password=d["password"],
+                        is_active=False,
                     )
                     Profile.objects.create(
-                        user=user, department=d["department"], year=d["year"]
+                        user=user,
+                        department=d["department"],
+                        year=d["year"],
+                        age=d["age"],
+                        verification_requested_at=timezone.now(),
                     )
             except IntegrityError:
+                if not User.objects.filter(username__iexact=d["email"]).exists():
+                    raise
                 form.add_error("email", "An account with this email already exists.")
             else:
-                messages.success(
-                    request,
-                    "Account created! Please log in with your email and password.",
+                if account_email.send_verification(user, next_url):
+                    messages.success(request, account_email.CHECK_INBOX)
+                else:
+                    messages.error(
+                        request,
+                        "Your account was saved, but we could not send the verification email. Sign in again in one minute to retry.",
+                    )
+                return redirect(
+                    reverse("login", query={"next": next_url} if next_url else None)
                 )
-                login_url = reverse("login")
-                if next_url:
-                    login_url += f"?next={quote(next_url)}"
-                return redirect(login_url)
         else:
-            raw_identifier = d["email"].strip().lower()
-            rate_key = _login_rate_key(request, raw_identifier)
+            identifier = d["email"]
+            rate_key = _login_rate_key(request, identifier.lower())
             if _check_login_rate(rate_key):
                 form.add_error(
                     None,
@@ -207,42 +258,45 @@ def account(request, mode):
                 )
                 status_code = 429
             else:
-                candidate = User.objects.filter(
-                    Q(username__iexact=raw_identifier) | Q(email__iexact=raw_identifier)
-                ).first()
-                user = (
-                    auth.authenticate(
+                candidate = _login_candidate(identifier)
+                pending_message = None
+                if candidate and not candidate.is_active:
+                    pending_message = account_email.pending_login(
+                        candidate, d["password"], identity, next_url
+                    )
+                user = None
+                if candidate and not pending_message:
+                    user = auth.authenticate(
                         request, username=candidate.username, password=d["password"]
                     )
-                    if candidate
-                    else None
-                )
                 if user:
                     _clear_login_failures(rate_key)
                     auth.login(request, user)
-                    if d.get("remember_me"):
-                        request.session.set_expiry(60 * 60 * 24 * 30)
-                    else:
-                        request.session.set_expiry(0)
+                    request.session.set_expiry(
+                        60 * 60 * 24 * 30 if d["remember_me"] else 0
+                    )
                     messages.success(
-                        request,
-                        f"Logged in as {user.email or user.username}.",
+                        request, f"Logged in as {user.email or user.username}."
                     )
-                    if next_url:
-                        return redirect(next_url)
                     return redirect(
-                        "organizer_dashboard" if user.is_staff else "dashboard"
+                        next_url
+                        or ("organizer_dashboard" if user.is_staff else "dashboard")
                     )
-                _record_login_failure(rate_key)
-                form.add_error(
-                    None, "Invalid email/username or password. Please try again."
-                )
+                if pending_message:
+                    form.add_error(None, pending_message)
+                else:
+                    _record_login_failure(rate_key)
+                    form.add_error(
+                        None, "Invalid email/username or password. Please try again."
+                    )
     return render(
         request,
         "form.html",
         {
             "form": form,
-            "title": "Create account" if signup else "Log in",
+            "title": "Create account"
+            if signup
+            else ("Verify email and log in" if identity else "Log in"),
             "mode": mode,
             "next": next_url,
         },
@@ -251,84 +305,66 @@ def account(request, mode):
 
 
 def forgot_password(request):
-    form = ForgotPasswordForm(request.POST if request.method == "POST" else None)
-    submitted = False
-    demo_reset_url = ""
-    email_sent = False
-    if request.method == "POST" and form.is_valid():
-        submitted = True
-        email = form.cleaned_data["email"].strip().lower()
-        user = User.objects.filter(Q(username=email) | Q(email__iexact=email)).first()
-        if user and user.is_active:
-            raw = secrets.token_urlsafe(32)
-            digest = hashlib.sha256(raw.encode()).hexdigest()
-            with transaction.atomic():
-                PasswordResetToken.objects.filter(user=user, used=False).update(
-                    used=True
+    form = ForgotPasswordForm(
+        request.POST if request.method == "POST" else None, auto_id="recovery_%s"
+    )
+    submitted = request.method == "POST" and form.is_valid()
+    if submitted:
+        email = form.cleaned_data["email"]
+        # Legacy accounts can store their only email in the username.
+        matches = User.objects.filter(
+            Q(email__iexact=email) | Q(email="", username__iexact=email)
+        )
+        with transaction.atomic():
+            users = list(matches.select_for_update().order_by("pk")[:2])
+            user = users[0] if len(users) == 1 else None
+            now = timezone.now()
+            raw = None
+            if user and (
+                user.is_active
+                or Profile.objects.filter(
+                    user=user, verification_requested_at__isnull=False
+                ).exists()
+            ):
+                recent = PasswordResetToken.objects.filter(
+                    user=user, used=False, expires__gt=now + timedelta(minutes=14)
                 )
-                PasswordResetToken.objects.create(
-                    user=user,
-                    digest=digest,
-                    expires=timezone.now() + timedelta(minutes=15),
-                )
-            reset_path = reverse("reset_password", args=[raw])
-            full_reset_url = request.build_absolute_uri(reset_path)
-            mail_ready = bool(os.getenv("EMAIL_FROM_ADDRESS")) and (
-                bool(os.getenv("RESEND_API_KEY") or os.getenv("EMAIL_API_KEY"))
-                or all(os.getenv(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS"))
+                if not recent.exists():
+                    raw = secrets.token_urlsafe(32)
+                    PasswordResetToken.objects.create(
+                        user=user,
+                        digest=hashlib.sha256(raw.encode()).hexdigest(),
+                        expires=now + timedelta(minutes=15),
+                    )
+        if raw:
+            account_email.send_link(
+                user.email or user.username,
+                "Reset your Campus Calendar password",
+                "Use this single-use link within 15 minutes to reset your password:",
+                reverse("reset_password", args=[raw]),
             )
-            if mail_ready:
-                try:
-                    from email.message import EmailMessage
-                    from .email_delivery import submit
-
-                    msg = EmailMessage()
-                    msg["Subject"] = "Reset your Campus Calendar password"
-                    msg["From"] = os.environ["EMAIL_FROM_ADDRESS"]
-                    msg["To"] = user.email or email
-                    msg.set_content(
-                        f"Use this single-use link within 15 minutes to reset your password:\n{full_reset_url}"
-                    )
-                    submit(msg, lambda: None)
-                    email_sent = True
-                except Exception:
-                    demo_reset_url = reset_path
-            elif os.getenv("EMAIL_HOST"):
-                try:
-                    send_mail(
-                        "Reset your Campus Calendar password",
-                        f"Use this single-use link within 15 minutes to reset your password:\n{full_reset_url}",
-                        os.getenv("DEFAULT_FROM_EMAIL", "noreply@campus.local"),
-                        [user.email or email],
-                    )
-                    email_sent = True
-                except OSError:
-                    demo_reset_url = reset_path
-            else:
-                demo_reset_url = reset_path
     return render(
-        request,
-        "forgot_password.html",
-        {
-            "form": form,
-            "submitted": submitted,
-            "email_sent": email_sent,
-            "demo_reset_url": demo_reset_url,
-        },
+        request, "forgot_password.html", {"form": form, "submitted": submitted}
     )
 
 
 def reset_password(request, token):
     digest = hashlib.sha256(token.encode()).hexdigest()
     now = timezone.now()
-    record = PasswordResetToken.objects.select_related("user").filter(digest=digest).first()
+    record = (
+        PasswordResetToken.objects.select_related("user").filter(digest=digest).first()
+    )
     error_message = ""
     if not record:
         error_message = "This password reset link is invalid."
     elif record.used:
-        error_message = "This password reset link has already been used. Please request a new one."
+        error_message = (
+            "This password reset link has already been used. Please request a new one."
+        )
     elif record.expires <= now:
-        error_message = "This password reset link has expired. Please request a new one."
+        error_message = (
+            "This password reset link has expired. Please request a new one."
+        )
 
     if error_message:
         return render(
@@ -337,12 +373,14 @@ def reset_password(request, token):
             {"valid": False, "error_message": error_message},
         )
 
-    form = ResetPasswordForm(request.POST if request.method == "POST" else None)
+    form = ResetPasswordForm(
+        request.POST if request.method == "POST" else None, auto_id="reset_%s"
+    )
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=record.user_id)
             locked = (
                 PasswordResetToken.objects.select_for_update()
-                .select_related("user")
                 .filter(digest=digest, used=False, expires__gt=timezone.now())
                 .first()
             )
@@ -355,14 +393,15 @@ def reset_password(request, token):
                         "error_message": "This password reset link has expired or was already used.",
                     },
                 )
-            locked.used = True
-            locked.save(update_fields=["used"])
-            user = locked.user
+            PasswordResetToken.objects.filter(user=user, used=False).update(used=True)
+            # Setting a new password via the registered inbox also proves ownership.
+            if Profile.objects.filter(
+                user=user, verification_requested_at__isnull=False
+            ).update(verification_requested_at=None):
+                user.is_active = True
             user.set_password(form.cleaned_data["password"])
-            user.save(update_fields=["password"])
-        messages.success(
-            request, "Your password has been updated. You can now log in."
-        )
+            user.save(update_fields=["password", "is_active"])
+        messages.success(request, "Your password has been updated. You can now log in.")
         return redirect("login")
 
     return render(
@@ -398,7 +437,9 @@ def booked(request, pk):
     from .models import EmailLog
 
     event = get_object_or_404(Event, pk=pk)
-    registration = Registration.objects.filter(event=event, student=request.user).first()
+    registration = Registration.objects.filter(
+        event=event, student=request.user
+    ).first()
     if not registration:
         messages.info(request, "You do not have an active registration for this event.")
         return redirect("detail", pk=pk)

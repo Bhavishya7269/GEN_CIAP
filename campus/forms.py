@@ -2,23 +2,42 @@ from django import forms
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import Event
+from .models import MAX_AGE, MIN_AGE, Event
 
 
 class Signup(forms.Form):
-    name = forms.CharField(max_length=150)
-    email = forms.EmailField(max_length=150)
-    confirm_email = forms.EmailField(max_length=150, label="Confirm Email")
-    department = forms.CharField(max_length=100)
+    name = forms.CharField(
+        max_length=150, widget=forms.TextInput(attrs={"autocomplete": "name"})
+    )
+    department = forms.CharField(
+        max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"})
+    )
     year = forms.IntegerField(min_value=1, max_value=12)
+    age = forms.IntegerField(
+        min_value=MIN_AGE,
+        max_value=MAX_AGE,
+        label="Age (years)",
+        help_text=f"Enter a whole number from {MIN_AGE} to {MAX_AGE}.",
+        widget=forms.NumberInput(attrs={"step": 1}),
+        error_messages=dict.fromkeys(
+            ("required", "invalid", "min_value", "max_value"),
+            f"Enter your age as a whole number from {MIN_AGE} to {MAX_AGE}.",
+        ),
+    )
+    email = forms.EmailField(
+        max_length=150, widget=forms.EmailInput(attrs={"autocomplete": "username"})
+    )
     password = forms.CharField(
-        min_length=10, max_length=128, strip=False, widget=forms.PasswordInput
+        min_length=10,
+        max_length=128,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
     confirm_password = forms.CharField(
         min_length=10,
         max_length=128,
         strip=False,
-        widget=forms.PasswordInput,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         label="Confirm Password",
     )
 
@@ -26,16 +45,14 @@ class Signup(forms.Form):
         from django.db.models import Q
 
         email = self.cleaned_data["email"].strip().lower()
-        if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+        if User.objects.filter(
+            Q(username__iexact=email) | Q(email__iexact=email)
+        ).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
 
     def clean(self):
         data = super().clean()
-        email = (data.get("email") or "").lower()
-        confirm_email = (data.get("confirm_email") or "").lower()
-        if email and confirm_email and email != confirm_email:
-            self.add_error("confirm_email", "Email addresses do not match.")
         password = data.get("password")
         confirm = data.get("confirm_password")
         if password and confirm and password != confirm:
@@ -44,15 +61,28 @@ class Signup(forms.Form):
 
 
 class Login(forms.Form):
-    email = forms.CharField(max_length=150, label="Email or Username")
-    password = forms.CharField(strip=False, widget=forms.PasswordInput)
+    email = forms.CharField(
+        max_length=150,
+        label="Email or Username",
+        widget=forms.TextInput(
+            attrs={"autocomplete": "username", "autocapitalize": "none"}
+        ),
+    )
+    password = forms.CharField(
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
     remember_me = forms.BooleanField(
         required=False, initial=True, label="Remember me for 30 days"
     )
 
 
 class ForgotPasswordForm(forms.Form):
-    email = forms.EmailField(max_length=150, label="Registered Email Address")
+    email = forms.EmailField(
+        max_length=150,
+        label="Registered Email Address",
+        widget=forms.EmailInput(attrs={"autocomplete": "username"}),
+    )
 
 
 class ResetPasswordForm(forms.Form):
@@ -60,14 +90,14 @@ class ResetPasswordForm(forms.Form):
         min_length=10,
         max_length=128,
         strip=False,
-        widget=forms.PasswordInput,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         label="New Password",
     )
     confirm_password = forms.CharField(
         min_length=10,
         max_length=128,
         strip=False,
-        widget=forms.PasswordInput,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         label="Confirm New Password",
     )
 

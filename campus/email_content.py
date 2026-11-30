@@ -126,6 +126,22 @@ def calendar_file(event, base):
     return ("\r\n".join(folded) + "\r\n").encode()
 
 
+def public_base_url():
+    base = (
+        os.getenv("APP_BASE_URL")
+        or (
+            f"https://{os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or os.getenv('VERCEL_URL')}"
+            if os.getenv("VERCEL_PROJECT_PRODUCTION_URL") or os.getenv("VERCEL_URL")
+            else "http://127.0.0.1:8071"
+        )
+    ).rstrip("/")
+    if os.getenv("VERCEL") and urlsplit(base).scheme != "https":
+        raise ValueError("Production email links require an HTTPS base URL")
+    if urlsplit(base).scheme not in ("http", "https") or not urlsplit(base).hostname:
+        raise ValueError("Invalid base URL")
+    return base
+
+
 def message_for(kind, event, name, recipient, key):
     validate_email(recipient)
     sender = (
@@ -134,16 +150,7 @@ def message_for(kind, event, name, recipient, key):
     if not sender:
         raise ValueError("Email service is not configured")
     validate_email(sender)
-    base = (
-        os.getenv("APP_BASE_URL")
-        or (
-            f"https://{os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or os.getenv('VERCEL_URL')}"
-            if os.getenv("VERCEL_PROJECT_PRODUCTION_URL") or os.getenv("VERCEL_URL")
-            else ""
-        )
-    ).rstrip("/")
-    if urlsplit(base).scheme not in ("http", "https") or not urlsplit(base).hostname:
-        raise ValueError("Invalid base URL")
+    base = public_base_url()
     name = next(iter((name or "").split()), "")
     # Legacy/imported profiles sometimes use an email as a display name.
     if "@" in name:

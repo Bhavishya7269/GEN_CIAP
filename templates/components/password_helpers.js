@@ -24,8 +24,8 @@
     wrap.appendChild(btn);
   });
 
-  const pw1 = document.querySelector('#id_password');
-  const pw2 = document.querySelector('#id_confirm_password');
+  const pw1 = document.querySelector('input[name=password]');
+  const pw2 = document.querySelector('input[name=confirm_password]');
   if (pw1 && pw2) {
     const form = pw1.closest('form');
     const err = document.createElement('p');

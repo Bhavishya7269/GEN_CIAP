@@ -11,6 +11,7 @@ urlpatterns = [
     path("events/<int:pk>/image.png", api.image_serve, name="event_image"),
     path("signup/", v.account, {"mode": "signup"}, name="signup"),
     path("login/", v.account, {"mode": "login"}, name="login"),
+    path("verify-email/<str:token>/", v.account, {"mode": "login"}, name="verify_email"),
     path("forgot-password/", v.forgot_password, name="forgot_password"),
     path("reset-password/<str:token>/", v.reset_password, name="reset_password"),
     path("logout/", v.logout, name="logout"),

@@ -2,11 +2,24 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import F, Q
 
+MIN_AGE = 12
+MAX_AGE = 120
+
 
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     department = models.CharField(max_length=100)
     year = models.PositiveSmallIntegerField()
+    age = models.PositiveSmallIntegerField(null=True, blank=True)
+    verification_requested_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(age__isnull=True) | Q(age__range=(MIN_AGE, MAX_AGE)),
+                name="campus_profile_age_range",
+            )
+        ]
 
 
 class EmailPreference(models.Model):

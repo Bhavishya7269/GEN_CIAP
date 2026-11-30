@@ -28,6 +28,12 @@ python manage.py make_organizer organizer@example.test
 
 Use the email actually registered. Refresh the organizer page. Organizer access is granted only through the management command. Student event pages use EVENT_TIMEZONE. Organizer date inputs without an offset use UTC. The REST API accepts ISO 8601 offsets.
 
+### Student account registration
+
+Students enter one email address, their department and year, and an age from 12 to 120. After signup, open the verification email within 24 hours and enter the signup password to finish signing in. Signing in again after one minute requests another link. Existing active accounts keep their passwords and can continue using their email or legacy username.
+
+Verification and password recovery use the existing notification sender. Set `APP_BASE_URL` to the public HTTPS production origin so emailed links open on the correct site. Recovery links expire after 15 minutes. Completing a reset also verifies a pending account. Apply `python manage.py migrate` before releasing the account changes. Existing profile ages stay empty until supplied.
+
 ## Features and data
 
 - The common chronological calendar supports search by title, description, venue and category. Student profiles never affect search or ordering. Each student sees only their own registrations and feed.
