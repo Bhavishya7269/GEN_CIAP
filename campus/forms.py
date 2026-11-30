@@ -119,12 +119,18 @@ class Login(forms.Form):
                 "id": "login-email",
                 "autocomplete": "username",
                 "autocapitalize": "none",
+                "placeholder": "you@college.edu",
             }
         ),
     )
     password = forms.CharField(
         strip=False,
-        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+        widget=forms.PasswordInput(
+            attrs={
+                "autocomplete": "current-password",
+                "placeholder": "Enter your password",
+            }
+        ),
     )
     remember_me = forms.BooleanField(
         required=False, initial=True, label="Remember me for 30 days"

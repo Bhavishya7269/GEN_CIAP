@@ -238,6 +238,10 @@ body{background:var(--bg);position:relative;overflow-x:clip}
 .auth-footer-note a{font-weight:700;text-decoration:none}
 .auth-footer-note a:hover{text-decoration:underline}
 .auth-method-link{display:inline-flex;align-items:center;gap:.35rem;font-size:.86rem;font-weight:650;margin-bottom:.9rem;text-decoration:none}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:.35rem;padding:.3rem;border-radius:.85rem;background:color-mix(in srgb,var(--bg) 82%,var(--surface));border:1px solid var(--line);margin-bottom:1.1rem}
+.auth-tab{display:inline-flex;align-items:center;justify-content:center;padding:.52rem .75rem;border-radius:.62rem;font-size:.88rem;font-weight:700;color:var(--muted);text-decoration:none;transition:background-color .2s,color .2s,box-shadow .2s}
+.auth-tab:hover{color:var(--ink);text-decoration:none}
+.auth-tab.is-active{background:var(--surface);color:var(--primary);box-shadow:0 3px 10px #1f103d14}
 .pw-strength-bar{display:block;height:3px;border-radius:3px;background:var(--line);margin-top:.4rem;overflow:hidden}
 .pw-strength-fill{display:block;height:100%;width:0%;border-radius:inherit;background:var(--primary);transition:width .25s ease,background-color .25s ease}
 .profile-avatar{display:inline-grid;place-items:center;background:linear-gradient(135deg,var(--primary),#8e5ef7);color:var(--primary-ink);width:3rem;height:3rem;border-radius:50%;font-size:1.4rem;box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 35%,transparent)}.profile-grid,.quick-links{display:flex;gap:.7rem;flex-wrap:wrap}.profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}.profile-grid div{background:var(--bg);padding:1rem;border-radius:.8rem;transition:transform .22s ease,border-color .22s ease;border:1px solid transparent}.profile-grid div:hover{transform:translateY(-2px);border-color:var(--line)}.profile-grid dd{margin:0}.overview{margin:1.3rem 0}.overview h2{margin-top:0}.feed-list a{overflow-wrap:anywhere}.feed-item{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}.feed-item:hover{transform:translateX(3px);border-color:color-mix(in srgb,var(--primary) 30%,var(--line))}

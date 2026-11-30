@@ -263,6 +263,7 @@ def account(request, mode, token=None):
                 "id": "login-username",
                 "autocomplete": "username",
                 "autocapitalize": "none",
+                "placeholder": "e.g. alex_v",
             }
         )
     if identity:

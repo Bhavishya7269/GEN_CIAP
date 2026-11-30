@@ -78,11 +78,15 @@
       <p class="auth-footer-note">Already have an account? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a></p>
     {% else %}
       {% if not verifying %}
-        {% if username_mode %}<input type="hidden" name="method" value="username"><a class="auth-method-link" href="?next={{ next|urlencode }}">Use email instead</a>{% else %}<a class="auth-method-link" href="?method=username&amp;next={{ next|urlencode }}">Use username instead</a>{% endif %}
+      <div class="auth-tabs" role="tablist" aria-label="Sign in method" data-login-tabs>
+        <a href="?next={{ next|urlencode }}" class="auth-tab {% if not username_mode %}is-active{% endif %}" role="tab" aria-selected="{% if not username_mode %}true{% else %}false{% endif %}" data-login-mode="email">Email</a>
+        <a href="?method=username&amp;next={{ next|urlencode }}" class="auth-tab {% if username_mode %}is-active{% endif %}" role="tab" aria-selected="{% if username_mode %}true{% else %}false{% endif %}" data-login-mode="username">Username</a>
+      </div>
+      <input type="hidden" name="method" value="{% if username_mode %}username{% endif %}" data-login-method>
       {% endif %}
       <div class="auth-grid" style="grid-template-columns:1fr">
         <div class="auth-field">
-          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+          <label for="{{ form.email.id_for_label }}" data-login-label>{{ form.email.label }}</label>
           {{ form.email }}
           {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
         </div>
