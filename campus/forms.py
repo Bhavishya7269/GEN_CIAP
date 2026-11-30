@@ -7,12 +7,25 @@ from .models import MAX_AGE, MIN_AGE, Event
 
 class Signup(forms.Form):
     name = forms.CharField(
-        max_length=150, widget=forms.TextInput(attrs={"autocomplete": "name"})
+        max_length=150,
+        label="Full Name",
+        widget=forms.TextInput(
+            attrs={"autocomplete": "name", "placeholder": "e.g. Alex Verma"}
+        ),
     )
     department = forms.CharField(
-        max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"})
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(
+            attrs={"autocomplete": "off", "placeholder": "Optional · e.g. CSE"}
+        ),
     )
-    year = forms.IntegerField(min_value=1, max_value=12)
+    year = forms.IntegerField(
+        min_value=1,
+        max_value=12,
+        required=False,
+        widget=forms.NumberInput(attrs={"placeholder": "Optional · 1–4"}),
+    )
     age = forms.IntegerField(
         min_value=MIN_AGE,
         max_value=MAX_AGE,
@@ -25,7 +38,11 @@ class Signup(forms.Form):
         ),
     )
     email = forms.EmailField(
-        max_length=150, widget=forms.EmailInput(attrs={"autocomplete": "email"})
+        max_length=150,
+        label="Email address",
+        widget=forms.EmailInput(
+            attrs={"autocomplete": "email", "placeholder": "you@college.edu"}
+        ),
     )
     username = forms.RegexField(
         regex=r"^[a-zA-Z0-9_.-]+$",
@@ -34,7 +51,11 @@ class Signup(forms.Form):
         label="Username",
         help_text="3–150 characters: letters, numbers, or . _ - (different from your email).",
         widget=forms.TextInput(
-            attrs={"autocomplete": "username", "autocapitalize": "none"}
+            attrs={
+                "autocomplete": "username",
+                "autocapitalize": "none",
+                "placeholder": "e.g. alex_v",
+            }
         ),
         error_messages={
             "invalid": "Use only letters, numbers, dots, underscores, or hyphens.",
@@ -44,15 +65,25 @@ class Signup(forms.Form):
         min_length=10,
         max_length=128,
         strip=False,
-        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        widget=forms.PasswordInput(
+            attrs={"autocomplete": "new-password", "placeholder": "Min 10 characters"}
+        ),
     )
     confirm_password = forms.CharField(
         min_length=10,
         max_length=128,
         strip=False,
-        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        widget=forms.PasswordInput(
+            attrs={"autocomplete": "new-password", "placeholder": "Repeat password"}
+        ),
         label="Confirm Password",
     )
+
+    def clean_department(self):
+        return (self.cleaned_data.get("department") or "").strip() or "General"
+
+    def clean_year(self):
+        return self.cleaned_data.get("year") or 1
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()

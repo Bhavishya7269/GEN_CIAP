@@ -24,25 +24,51 @@
     wrap.appendChild(btn);
   });
 
+  const usernameInput = document.querySelector('input[name="username"]');
+  const usernameBadge = document.querySelector('[data-username-check]');
+  if (usernameInput && usernameBadge) {
+    const syncUsername = () => {
+      const ok = /^[a-zA-Z0-9_.-]{3,150}$/.test(usernameInput.value.trim());
+      usernameBadge.classList.toggle('is-valid', ok);
+    };
+    usernameInput.addEventListener('input', syncUsername);
+    syncUsername();
+  }
+
+  const ageInput = document.querySelector('#signup_age');
+  if (ageInput && !ageInput.placeholder) {
+    ageInput.placeholder = '12–120';
+  }
+
   const pw1 = document.querySelector('input[name=password]');
   const pw2 = document.querySelector('input[name=confirm_password]');
   if (pw1 && pw2) {
     const form = pw1.closest('form');
+    const pw1Container = pw1.closest('.auth-field, p');
+    const bar = document.createElement('span');
+    bar.className = 'pw-strength-bar';
+    const fill = document.createElement('span');
+    fill.className = 'pw-strength-fill';
+    bar.appendChild(fill);
     const strength = document.createElement('span');
     strength.className = 'strength';
     strength.setAttribute('aria-live', 'polite');
-    pw1.closest('p').appendChild(strength);
+    pw1Container.appendChild(bar);
+    pw1Container.appendChild(strength);
     pw1.addEventListener('input', () => {
       const length = pw1.value.length;
-      strength.textContent = !length ? '' : length < 10 ? 'Use at least 10 characters.' :
-        length < 16 ? 'Length meets the minimum. A longer passphrase is stronger.' : 'Long passphrase.';
+      const pct = !length ? 0 : Math.min(100, Math.round((length / 16) * 100));
+      fill.style.width = pct + '%';
+      fill.style.backgroundColor = length < 10 ? '#e11d48' : length < 16 ? '#8b5cf6' : '#10b981';
+      strength.textContent = !length ? '' : length < 10 ? 'Min 10 characters required.' :
+        length < 16 ? 'Good password.' : 'Strong passphrase.';
     });
     const err = document.createElement('span');
     err.className = 'inline-error';
     err.setAttribute('role', 'alert');
     err.hidden = true;
     err.textContent = 'Passwords do not match.';
-    pw2.closest('p').appendChild(err);
+    pw2.closest('.auth-field, p').appendChild(err);
 
     function checkMatch() {
       const mismatch = pw2.value.length > 0 && pw1.value !== pw2.value;

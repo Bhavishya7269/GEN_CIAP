@@ -1,6 +1,110 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
+{% if mode == "signup" or mode == "login" %}
+<section class="auth-stage {% if mode == 'login' %}auth-stage-compact{% endif %}" aria-labelledby="auth-heading">
+  <form id="main-form" class="panel auth-card" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <div class="auth-card-head">
+      <h1 id="auth-heading">{% if mode == "signup" %}Create an account{% else %}{{ title }}{% endif %}</h1>
+      <p>{% if mode == "signup" %}Join CampusEvents to reserve seats and get instant event passes.{% else %}Welcome back — sign in to view your passes and activity.{% endif %}</p>
+    </div>
+
+    {% if form.non_field_errors %}
+      <ul class="errorlist" style="margin-bottom:1rem">{% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    {% endif %}
+
+    {% if mode == "signup" %}
+      <div class="auth-grid">
+        <div class="auth-field">
+          <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+          {{ form.name }}
+          {% if form.name.errors %}<ul class="errorlist">{% for err in form.name.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+          <div class="input-status-wrap">
+            {{ form.username }}
+            <span class="username-check" data-username-check aria-hidden="true">✓</span>
+          </div>
+          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+          {{ form.email }}
+          {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
+          {{ form.age }}
+          {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+          {{ form.password }}
+          {% if form.password.errors %}<ul class="errorlist">{% for err in form.password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.confirm_password.id_for_label }}">{{ form.confirm_password.label }}</label>
+          {{ form.confirm_password }}
+          {% if form.confirm_password.errors %}<ul class="errorlist">{% for err in form.confirm_password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+      </div>
+
+      <details class="auth-optional" {% if form.department.errors or form.year.errors %}open{% endif %}>
+        <summary>Academic info <span class="muted">(optional · department &amp; year)</span></summary>
+        <div class="auth-grid" style="margin-top:.75rem">
+          <div class="auth-field">
+            <label for="{{ form.department.id_for_label }}">{{ form.department.label }}</label>
+            {{ form.department }}
+            {% if form.department.errors %}<ul class="errorlist">{% for err in form.department.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+          </div>
+
+          <div class="auth-field">
+            <label for="{{ form.year.id_for_label }}">{{ form.year.label }}</label>
+            {{ form.year }}
+            {% if form.year.errors %}<ul class="errorlist">{% for err in form.year.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+          </div>
+        </div>
+      </details>
+
+      <button class="auth-submit">{{ title }}</button>
+      <p class="auth-footer-note">Already have an account? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a></p>
+    {% else %}
+      {% if not verifying %}
+        {% if username_mode %}<input type="hidden" name="method" value="username"><a class="auth-method-link" href="?next={{ next|urlencode }}">Use email instead</a>{% else %}<a class="auth-method-link" href="?method=username&amp;next={{ next|urlencode }}">Use username instead</a>{% endif %}
+      {% endif %}
+      <div class="auth-grid" style="grid-template-columns:1fr">
+        <div class="auth-field">
+          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+          {{ form.email }}
+          {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+        <div class="auth-field">
+          <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+          {{ form.password }}
+          {% if form.password.errors %}<ul class="errorlist">{% for err in form.password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+      </div>
+      <div class="auth-links" style="margin-top:.85rem">
+        <label style="display:inline-flex;align-items:center;font-weight:500;font-size:.9rem;margin:0;cursor:pointer">{{ form.remember_me }} {{ form.remember_me.label }}</label>
+        <a href="{% url 'forgot_password' %}">Forgot Password?</a>
+      </div>
+      <button class="auth-submit">{{ title }}</button>
+      <div class="auth-switch">
+        <p>Don't have an account?</p>
+        <a class="button secondary" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a>
+      </div>
+    {% endif %}
+  </form>
+</section>
+{% else %}
 {% if mode %}<div class="auth-layout">{% include "components/auth_art.html" %}{% endif %}
 <div class="form-shell" style="margin-inline:auto">
   <div class="page-head">
@@ -67,8 +171,6 @@
   <form id="main-form" class="panel" method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    {% if mode == "login" and not verifying %}
-    <p>{% if username_mode %}<input type="hidden" name="method" value="username"><a href="?next={{ next|urlencode }}">Use email instead</a>{% else %}<a href="?method=username&amp;next={{ next|urlencode }}">Use username instead</a>{% endif %}</p>{% endif %}
     {{ form.as_p }}
     {% if official_categories %}
     <datalist id="category-options">
@@ -80,29 +182,14 @@
       {% endfor %}
     </div>
     {% endif %}
-    {% if mode == "login" %}
-    <div class="auth-links">
-      <a href="{% url 'forgot_password' %}">Forgot Password?</a>
-    </div>
-    {% endif %}
     <div class="actions" style="margin-bottom:0">
       <button>{{ title }}</button>
       <a class="button ghost" href="{{ next|default:'/' }}">Cancel</a>
     </div>
-    {% if mode == "login" %}
-    <div class="auth-switch">
-      <p>Don't have an account?</p>
-      <a class="button secondary" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a>
-    </div>
-    {% elif mode == "signup" %}
-    <div class="auth-switch">
-      <p>Already have an account?</p>
-      <a class="button secondary" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a>
-    </div>
-    {% endif %}
   </form>
 </div>
 {% if mode %}</div>{% endif %}
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>{% include "client.js" %}
