@@ -63,7 +63,7 @@ class CampusTests(TestCase):
 
     def mailed_path(self, transport):
         message = transport.call_args.args[0]
-        url = urlsplit(message.get_content().strip().splitlines()[-1])
+        url = urlsplit(message.get_body(preferencelist=("plain",)).get_content().strip().splitlines()[-1])
         return url.path + (f"?{url.query}" if url.query else "")
 
     def test_signup_session_login_logout(self):

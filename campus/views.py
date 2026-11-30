@@ -1,7 +1,8 @@
 import hashlib
 import secrets
 import time
-from datetime import timedelta
+from datetime import date, datetime, time as day_time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
@@ -9,7 +10,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -25,6 +26,7 @@ from .forms import (
     Login,
     ResetPasswordForm,
     Signup,
+    StudentProfileForm,
 )
 from .models import Event, Notice, PasswordResetToken, Profile, Registration
 from .services import Conflict, broadcast, change_seat, locked_event
@@ -43,7 +45,7 @@ def catalogue(request):
     return events.order_by("starts_at", "id")
 
 
-def home(request):
+def home(request, explore=False):
     now = timezone.now()
     week_end = (now + timedelta(days=7 - now.weekday())).replace(
         hour=0, minute=0, second=0, microsecond=0
@@ -52,6 +54,29 @@ def home(request):
     category = request.GET.get("category", "").strip()
     if category:
         events = events.filter(category=category)
+    from .email_content import timezone_context
+
+    day = request.GET.get("day", "")
+    try:
+        on_day = date.fromisoformat(day)
+    except ValueError:
+        day = ""
+    else:
+        zone = ZoneInfo(timezone_context(request)["event_timezone"])
+        start = datetime.combine(on_day, day_time.min, tzinfo=zone)
+        if on_day < date.max:
+            events = events.filter(
+                starts_at__gte=start, starts_at__lt=start + timedelta(days=1)
+            )
+        else:
+            events = events.none()
+    sort = request.GET.get("sort", "")
+    if sort == "trending":
+        events = events.filter(cancelled=False, starts_at__gte=now).order_by(
+            "-taken", "starts_at", "id"
+        )
+    elif sort == "upcoming":
+        events = events.filter(cancelled=False, starts_at__gte=now)
     page = Paginator(events, 12).get_page(request.GET.get("page"))
     for event in page:
         event.remaining = max(0, event.capacity - event.taken)
@@ -68,6 +93,7 @@ def home(request):
 
     stats = Event.objects.aggregate(
         total=Count("id", distinct=True),
+        categories=Count("category", distinct=True),
         registrations=Count("registrations"),
         this_week=Count(
             "id",
@@ -85,9 +111,18 @@ def home(request):
             "categories": Event.objects.order_by("category")
             .values_list("category", flat=True)
             .distinct(),
-            "featured": Event.objects.filter(cancelled=False, starts_at__gte=now)
-            .order_by("starts_at", "id")
-            .first(),
+            "spotlights": Event.objects.filter(cancelled=False, starts_at__gte=now)
+            .defer("image_data")
+            .annotate(
+                music_feature=Case(
+                    When(category__in=["Music", "Arts"], then=Value(0)),
+                    default=Value(1),
+                )
+            )
+            .order_by("music_feature", "starts_at", "id")[:5],
+            "explore": explore,
+            "sort": sort,
+            "day": day,
             "registered_ids": set(
                 request.user.registration_set.filter(
                     event__in=page.object_list
@@ -211,6 +246,25 @@ def account(request, mode, token=None):
         auto_id=f"{mode}_%s",
         initial={"email": identity[1]} if identity else None,
     )
+    username_mode = (
+        not signup
+        and not identity
+        and (
+            request.GET.get("method") == "username"
+            or request.POST.get("method") == "username"
+        )
+    )
+    if username_mode:
+        from django import forms
+
+        form.fields["email"].label = "Username"
+        form.fields["email"].widget = forms.TextInput(
+            attrs={
+                "id": "login-username",
+                "autocomplete": "username",
+                "autocapitalize": "none",
+            }
+        )
     if identity:
         form.fields["email"].disabled = True
     status_code = 200
@@ -298,6 +352,8 @@ def account(request, mode, token=None):
             if signup
             else ("Verify email and log in" if identity else "Log in"),
             "mode": mode,
+            "username_mode": username_mode,
+            "verifying": bool(identity),
             "next": next_url,
         },
         status=status_code,
@@ -443,6 +499,16 @@ def booked(request, pk):
     if not registration:
         messages.info(request, "You do not have an active registration for this event.")
         return redirect("detail", pk=pk)
+    if request.GET.get("download") == "1":
+        response = render(
+            request,
+            "pass_download.html",
+            {"event": event, "registration": registration},
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="campus-pass-{registration.pk}.html"'
+        )
+        return response
     taken = event.registrations.count()
     confirmation_log = (
         EmailLog.objects.filter(registration=registration, type="confirmation")
@@ -474,7 +540,9 @@ def retry_confirmation_email(request, pk):
         event=event, student=request.user
     ).first()
     if not registration:
-        messages.error(request, "You do not have an active registration for this event.")
+        messages.error(
+            request, "You do not have an active registration for this event."
+        )
         return redirect("detail", pk=pk)
     row = (
         EmailLog.objects.filter(registration=registration, type="confirmation")
@@ -512,11 +580,26 @@ def retry_confirmation_email(request, pk):
 def dashboard(request):
     from .email_views import dashboard_context
 
+    context = dashboard_context(request.user)
+    now = timezone.now()
+
     return render(
         request,
         "dashboard.html",
         {
-            **dashboard_context(request.user),
+            **context,
+            "upcoming_count": sum(
+                not seat.event.cancelled and seat.event.starts_at >= now
+                for seat in context["seats"]
+            ),
+            "completed_count": sum(
+                not seat.event.cancelled and seat.event.starts_at < now
+                for seat in context["seats"]
+            ),
+            "recommendations": Event.objects.filter(cancelled=False, deadline__gt=now)
+            .exclude(registrations__student=request.user)
+            .defer("image_data")
+            .order_by("starts_at")[:3],
             "notices": Notice.objects.filter(student=request.user).order_by(
                 "-created_at", "-id"
             ),
@@ -687,3 +770,84 @@ def integrations(request):
     return render(
         request, "integrations.html", {"scopes": SCOPES, "topics": hooks.TOPICS}
     )
+
+
+@login_required
+def profile(request, editing=False):
+    record = Profile.objects.filter(user=request.user).first()
+    initial = {
+        "name": request.user.first_name,
+        "department": getattr(record, "department", ""),
+        "year": getattr(record, "year", None),
+        "age": getattr(record, "age", None),
+    }
+    form = StudentProfileForm(
+        request.POST if editing and request.method == "POST" else None,
+        initial=initial,
+        auto_id="profile_%s",
+    )
+    if editing and request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        with transaction.atomic():
+            User.objects.filter(pk=request.user.pk).update(first_name=data["name"])
+            Profile.objects.update_or_create(
+                user=request.user,
+                defaults={k: data[k] for k in ("department", "year", "age")},
+            )
+        messages.success(request, "Your profile has been updated.")
+        return redirect("profile")
+    return render(
+        request, "profile.html", {"record": record, "form": form, "editing": editing}
+    )
+
+
+@login_required
+def notifications(request):
+    notices = (
+        Notice.objects.filter(student=request.user)
+        .select_related("event")
+        .order_by("-created_at", "-pk")
+    )
+    return render(
+        request,
+        "notifications.html",
+        {"page": Paginator(notices, 25).get_page(request.GET.get("page"))},
+    )
+
+
+@login_required
+def students(request):
+    staff(request)
+    query = request.GET.get("q", "").strip()
+    students = (
+        User.objects.filter(is_staff=False)
+        .select_related("profile")
+        .annotate(bookings=Count("registration"))
+    )
+    if query:
+        students = students.filter(
+            Q(first_name__icontains=query)
+            | Q(email__icontains=query)
+            | Q(username__icontains=query)
+        )
+    return render(
+        request,
+        "students.html",
+        {
+            "page": Paginator(students.order_by("first_name", "pk"), 25).get_page(
+                request.GET.get("page")
+            ),
+            "q": query,
+        },
+    )
+
+
+def brand_asset(request, filename, mime):
+    from pathlib import Path
+    from django.http import FileResponse
+
+    response = FileResponse(
+        (Path(__file__).parent / "assets" / filename).open("rb"), content_type=mime
+    )
+    response["Cache-Control"] = "public, max-age=86400"
+    return response

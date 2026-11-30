@@ -7,6 +7,7 @@
     <p>Monitor event capacity, manage rosters, and send announcements.</p>
   </div>
   <div class="actions" style="margin:0">
+    <a class="button secondary" href="{% url 'students' %}">Students</a>
     <a class="button secondary" href="{% url 'email_logs' %}">Email logs</a>
     <a class="button secondary" href="/integrations/">API Keys &amp; Webhooks</a>
     <a class="button" href="{% url 'new' %}">Create Event</a>
@@ -14,10 +15,10 @@
 </div>
 
 <section class="admin-stats" aria-label="Organizer statistics">
-  <div class="stat-card"><span>Total Events</span><strong>{{ stats.total_events }}</strong></div>
-  <div class="stat-card"><span>Active Upcoming</span><strong>{{ stats.active_events }}</strong></div>
-  <div class="stat-card"><span>Total Registrations</span><strong>{{ stats.total_registrations }}</strong></div>
-  <div class="stat-card"><span>Seat Utilization</span><strong>{{ stats.utilization }}%</strong></div>
+  <div class="stat-card"><span>Total Events</span><strong data-count>{{ stats.total_events }}</strong></div>
+  <div class="stat-card"><span>Active Upcoming</span><strong data-count>{{ stats.active_events }}</strong></div>
+  <div class="stat-card"><span>Total Registrations</span><strong data-count>{{ stats.total_registrations }}</strong></div>
+  <div class="stat-card"><span>Seat Utilization</span><strong data-count>{{ stats.utilization }}%</strong></div>
 </section>
 
 {% if events %}
@@ -50,7 +51,7 @@
         <td><span class="badge badge-{{ event.availability|slugify }}">{{ event.availability }}</span></td>
         <td>
           <strong>{{ event.taken }}/{{ event.capacity }}</strong>
-          <small class="muted">({{ event.remaining }} left)</small>
+          <small class="muted">({{ event.remaining }} left)</small><progress class="capacity-chart" aria-label="Reserved seats for {{ event.title }}" value="{{ event.taken }}" max="{{ event.capacity }}"></progress>
         </td>
         <td>
           <div class="row-actions">

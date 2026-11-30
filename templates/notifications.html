@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% load tz %}
+{% block title %}Notifications{% endblock %}
+{% block content %}{% timezone event_timezone %}
+<div class="page-head"><div><h1>Notifications</h1><p>Booking confirmations, reminders and organizer announcements.</p></div><a class="button secondary" href="{% url 'dashboard' %}">My activity</a></div>
+<section class="panel feed-list">{% for notice in page %}<article class="feed-item"><small>{{ notice.created_at|date:"j M Y · H:i T" }}</small><h2><a href="{% url 'detail' notice.event_id %}">{{ notice.event.title }}</a></h2><p>{{ notice.message }}</p></article>{% empty %}<p>No notifications yet.</p>{% endfor %}</section>{% include "components/pagination.html" %}
+{% endtimezone %}{% endblock %}

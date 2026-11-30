@@ -1,51 +1,50 @@
 {% extends "base.html" %}
 {% load tz %}
+{% block title %}{% if explore %}Explore events{% else %}Campus Events{% endif %}{% endblock %}
 {% block page_styles %}{% include "components/home.css" %}{% endblock %}
 {% block content %}
 {% timezone event_timezone %}
-<section class="hero" aria-labelledby="headline">
-  <div class="hero-copy">
-    <h1 id="headline">Find your next<br><em>campus thing.</em></h1>
-    <p>Workshops, open mics and everything in between. Explore what’s happening and save your seat.</p>
-    <form action="/#events" method="get" class="hero-search" role="search">
-      {% include "components/icon.html" with name="search" %}
-      <label class="sr-only" for="q">Search events by title, venue or category</label>
-      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search events, venues, categories…">
-      {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
-      <button>Search</button>
-    </form>
-    <a class="browse-link" href="#events">Browse the calendar</a>
+{% if not explore %}
+<section class="campus-hero" aria-labelledby="headline">
+  <div class="intro">
+    <p class="kicker"><span class="live-dot" aria-hidden="true"></span>{% include "components/icon.html" with name="spark" %} The pulse of your campus</p>
+    <h1 id="headline">Your campus.<br>Your <em>moments.</em><br>Your experiences.</h1>
+    <p class="intro-text">Discover what’s happening, find your people, and turn everyday campus life into stories worth remembering.</p>
+    <div class="actions"><a class="button" href="{% url 'explore' %}">{% include "components/icon.html" with name="spark" %} Explore events</a><a class="button glass" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'signup' %}{% endif %}">{% include "components/icon.html" with name="ticket" %} {% if user.is_authenticated %}My activity{% else %}Get started{% endif %}</a></div>
   </div>
-  <div class="poster-stage">
-    <div class="orbit" aria-hidden="true"></div>
-    {% if featured %}
-    <a class="hero-ticket" href="{% url 'detail' featured.pk %}" aria-label="Up next: {{ featured.title }}, view event">
-      <div class="ticket-main">
-        <span class="ticket-top">{% include "components/icon.html" with name="ticket" %} Up next · {{ featured.category }}</span>
-        <img src="{% if featured.image_url %}{{ featured.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ featured.category|urlencode }}&amp;title={{ featured.title|urlencode }}{% endif %}" alt="{{ featured.image_alt|default:'Illustration for the '|add:featured.category|add:' event '|add:featured.title }}" width="320" height="140" loading="lazy" style="width:100%;height:5.5rem;object-fit:cover;border-radius:.65rem;border:1px solid #26174133">
-        <strong>{{ featured.title }}</strong><span class="ticket-venue">{{ featured.venue }}</span>
-      </div>
-      <div class="ticket-stub"><b>{{ featured.starts_at|date:"d" }}</b><span>{{ featured.starts_at|date:"M Y" }}</span><i aria-hidden="true"></i></div>
-    </a>
-    {% else %}<div class="hero-ticket static-ticket"><span class="ticket-main"><strong>Campus Calendar</strong></span></div>{% endif %}
-  </div>
+  <section class="spotlight" aria-label="Featured upcoming events">
+  {% for feature in spotlights %}
+    <div class="feature" {% if not forloop.first %}hidden{% endif %}>
+      <a class="feature-poster {% if feature.image_source == 'fallback' and feature.category == 'Music' or feature.image_source == 'fallback' and feature.category == 'Arts' %}stage-art{% endif %}" href="{% url 'detail' feature.pk %}">
+        <img src="{% if feature.image_url and feature.image_source != 'fallback' %}{{ feature.image_url }}{% elif feature.category|lower == 'music' or feature.category|lower == 'arts' %}{% url 'campus_art' %}{% else %}{% url 'fallback_preview' %}?category={{ feature.category|urlencode }}{% endif %}" alt="" width="440" height="480">
+        <span class="feature-tag"><span class="live-dot" aria-hidden="true"></span>{% include "components/icon.html" with name="spark" %} Campus spotlight</span>
+        <span class="feature-bottom"><span class="feature-date"><b>{{ feature.starts_at|date:"d" }}</b>{{ feature.starts_at|date:"M" }}</span><span><small>{{ feature.category }}</small><strong>{{ feature.title }}</strong></span></span>
+      </a>
+      <span class="float-pill float-when">{% include "components/icon.html" with name="calendar" %}<span><small>Coming up</small>{{ feature.starts_at|date:"D, j M · H:i" }}</span></span>
+      <span class="float-pill float-place">{% include "components/icon.html" with name="pin" %}<span><small>On campus</small>{{ feature.venue }}</span></span>
+    </div>
+    {% empty %}<div class="feature-empty"><img src="{% url 'campus_art' %}" alt="" width="440" height="480"><strong>More campus moments soon.</strong></div>{% endfor %}
+    {% if spotlights|length > 1 %}<div class="slider-controls" aria-label="Select featured event" hidden><span class="slider-dots" role="tablist" aria-label="Spotlight slides">{% for feature in spotlights %}<button type="button" data-slide="{{ forloop.counter0 }}" aria-label="Show {{ feature.title }}" aria-current="{% if forloop.first %}true{% else %}false{% endif %}"></button>{% endfor %}</span><button type="button" data-step="-1" aria-label="Previous featured event">‹</button><output aria-live="polite">1 / {{ spotlights|length }}</output><button type="button" data-step="1" aria-label="Next featured event">›</button></div>{% endif %}
+  </section>
 </section>
-<section class="stats" aria-label="Calendar statistics">
-  <div><span class="stat-icon">{% include "components/icon.html" with name="calendar" %}</span><p><strong>{{ stats.total }}</strong><span>Total events</span></p></div>
-  <div><span class="stat-icon">{% include "components/icon.html" with name="users" %}</span><p><strong>{{ stats.registrations }}</strong><span>Registrations</span></p></div>
-  <div><span class="stat-icon">{% include "components/icon.html" with name="spark" %}</span><p><strong>{{ stats.this_week }}</strong><span>Upcoming this week</span></p></div>
+<section class="numbers" aria-label="Calendar statistics">
+  <div><strong data-count>{{ stats.total }}</strong><span>Campus events</span></div><div><strong data-count>{{ stats.registrations }}</strong><span>Registrations</span></div><div><strong data-count>{{ stats.categories }}</strong><span>Event categories</span></div><div><strong data-count>{{ stats.this_week }}</strong><span>Upcoming this week</span></div>
 </section>
+{% endif %}
 <section id="events" aria-labelledby="calendar-title">
-  <div class="section-title"><h2 id="calendar-title">Event calendar</h2><span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · Times in {{ event_timezone }}</span></div>
-  <nav class="chips" aria-label="Filter by category">
-    <a {% if not category %}aria-current="true"{% endif %} href="?q={{ q|urlencode }}#events">All events</a>
-    {% for name in categories %}<a {% if category == name %}aria-current="true"{% endif %} href="?category={{ name|urlencode }}&amp;q={{ q|urlencode }}#events">{{ name }}</a>{% endfor %}
+  <div class="section-title">{% if explore %}<h1 id="calendar-title">Explore events</h1>{% else %}<h2 id="calendar-title">Explore events</h2>{% endif %}<span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · {{ event_timezone }}</span></div>
+  <form action="{% url 'explore' %}#events" class="discovery" role="search">
+    <label>Search events<input name="q" type="search" value="{{ q }}" placeholder="Title, venue or category"></label>
+    <label>Event date<input type="date" name="day" value="{{ day }}"></label>
+    <label>Show<select name="sort"><option value="">All events</option><option value="upcoming" {% if sort == "upcoming" %}selected{% endif %}>Upcoming events</option><option value="trending" {% if sort == "trending" %}selected{% endif %}>Trending by registrations</option></select></label>
+    {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}<button>Search</button>
+  </form>
+  <nav class="chips" id="categories" aria-label="Filter by category">
+    <a {% if not category %}aria-current="true"{% endif %} href="{% url 'explore' %}{% querystring category=None page=None %}#events">All categories</a>
+    {% for name in categories %}<a {% if category == name %}aria-current="true"{% endif %} href="{% url 'explore' %}{% querystring category=name page=None %}#events">{{ name }}</a>{% endfor %}
   </nav>
-  {% if q %}<p>Results for “{{ q }}” · <a href="?category={{ category|urlencode }}#events">Clear search</a></p>{% endif %}
-  <div class="event-grid">{% for event in page %}{% include "components/event_card.html" %}{% empty %}
-    <div class="empty panel">{% include "components/icon.html" with name="search" %}<h3>No events found</h3><p>Try another title, venue or category.</p><a href="/#events">Show all events</a></div>
-  {% endfor %}</div>
-  {% if page.has_other_pages %}<nav class="pagination" aria-label="Calendar pages">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;q={{ q|urlencode }}&amp;category={{ category|urlencode }}#events">Previous</a>{% endif %}<span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;q={{ q|urlencode }}&amp;category={{ category|urlencode }}#events">Next</a>{% endif %}</nav>{% endif %}
+  <div class="event-grid">{% for event in page %}{% include "components/event_card.html" %}{% empty %}<div class="empty panel"><h3>No events found</h3><p>Try a different date, category or search term.</p><a href="{% url 'explore' %}">Clear filters</a></div>{% endfor %}</div>
+  {% include "components/pagination.html" %}
 </section>
 {% endtimezone %}
 {% endblock %}

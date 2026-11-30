@@ -2,7 +2,7 @@
 {% block title %}Request Unsuccessful{% endblock %}
 {% block content %}
 <div class="panel" style="max-width:34rem;margin:2rem auto;text-align:center;padding:2.5rem">
-  <h1 style="margin-top:0">Request unsuccessful</h1>
+  <span class="profile-avatar" aria-hidden="true">{% include "components/icon.html" with name="ticket" %}</span><h1>{{ heading|default:"Request unsuccessful" }}</h1>
   <p class="muted">{{ message }}</p>
   <a class="button" href="/">Return to events</a>
 </div>

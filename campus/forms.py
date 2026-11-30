@@ -82,9 +82,13 @@ class Signup(forms.Form):
 class Login(forms.Form):
     email = forms.CharField(
         max_length=150,
-        label="Email or Username",
-        widget=forms.TextInput(
-            attrs={"autocomplete": "username", "autocapitalize": "none"}
+        label="Email address",
+        widget=forms.EmailInput(
+            attrs={
+                "id": "login-email",
+                "autocomplete": "username",
+                "autocapitalize": "none",
+            }
         ),
     )
     password = forms.CharField(
@@ -127,6 +131,17 @@ class ResetPasswordForm(forms.Form):
         if password and confirm and password != confirm:
             self.add_error("confirm_password", "Passwords do not match.")
         return data
+
+
+class StudentProfileForm(forms.Form):
+    name = forms.CharField(
+        max_length=150, widget=forms.TextInput(attrs={"autocomplete": "name"})
+    )
+    department = forms.CharField(
+        max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"})
+    )
+    year = forms.IntegerField(min_value=1, max_value=12)
+    age = forms.IntegerField(min_value=MIN_AGE, max_value=MAX_AGE)
 
 
 class EventForm(forms.ModelForm):

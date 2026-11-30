@@ -532,7 +532,7 @@ def dispatch(pk):
         address = recipient(row.user)
         if row.recipient_digest != address_digest(address):
             raise ValidationError("Address changed")
-        msg = message_for(row.type, row.event, row.user.first_name, address, row.pk)
+        msg = message_for(row.type, row.event, row.user.first_name, address, row.registration_id or row.pk)
         provider_id = submit(msg, handoff)
     except Obsolete:
         owned.update(

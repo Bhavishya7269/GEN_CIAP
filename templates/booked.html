@@ -6,8 +6,8 @@
 <div class="pass-wrap">
   <div class="confirm-hero">
     <div class="confirm-icon">{% include "components/icon.html" with name="check" %}</div>
-    <h1>You're registered!</h1>
-    <p class="muted">Your seat is locked in and a confirmation has been added to your activity feed.</p>
+    <h1>{% if event.cancelled %}Event cancelled{% else %}You're registered!{% endif %}</h1>
+    <p class="muted">{% if event.cancelled %}This pass is retained for your records.{% else %}Your seat is confirmed. Keep this pass for the event.{% endif %}</p>
     {% if user_email %}
       {% if confirmation_log and confirmation_log.status == "sent" %}
       <p class="notice" style="background:var(--success-bg);color:var(--success);margin-top:.75rem">Confirmation email sent to <strong>{{ user_email }}</strong>.</p>
@@ -32,7 +32,7 @@
     <div class="pass-main">
       <div class="pass-top">
         <span class="badge">{{ event.category }}</span>
-        <span class="badge badge-open">Seat Confirmed</span>
+        {% if event.cancelled %}<span class="badge badge-cancelled">Cancelled</span>{% else %}<span class="badge badge-open">Seat Confirmed</span>{% endif %}
       </div>
       <h2>{{ event.title }}</h2>
       <p class="muted">{{ event.description|truncatewords:28 }}</p>
@@ -66,6 +66,7 @@
   </article>
 
   <div class="actions" style="justify-content:center;margin-top:1.75rem">
+    <a class="button" href="?download=1" download>Download pass</a><button type="button" class="secondary" onclick="window.print()">Print pass</button>
     <a class="button" href="{% url 'dashboard' %}">Go to My Activity</a>
     <a class="button secondary" href="{% url 'detail' event.pk %}">Event Details</a>
     <a class="button ghost" href="/#events">Browse More Events</a>
@@ -83,9 +84,26 @@
 {% block scripts %}
 <script>
 (function(){
-  var colours=['#f43f5e','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899','#06b6d4','#a3e635'];
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var pass = document.querySelector('.event-pass');
+  if (pass && !reduced && window.matchMedia('(pointer: fine)').matches) {
+    pass.addEventListener('pointermove', function(e){
+      var r = pass.getBoundingClientRect();
+      var px = (e.clientX - r.left) / r.width;
+      var py = (e.clientY - r.top) / r.height;
+      pass.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+      pass.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+      var rx = ((0.5 - py) * 7).toFixed(2);
+      var ry = ((px - 0.5) * 9).toFixed(2);
+      pass.style.transform = 'perspective(1100px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
+    });
+    pass.addEventListener('pointerleave', function(){
+      pass.style.transform = '';
+    });
+  }
+  var colours=['#6838d8','#a677ff','#f43f5e','#f59e0b','#10b981','#3b82f6','#ec4899','#06b6d4'];
   var layer=document.getElementById('confetti-layer');
-  if(!layer)return;
+  if(!layer || reduced || {{ event.cancelled|yesno:'true,false' }})return;
   for(var i=0;i<90;i++){
     var p=document.createElement('div');
     p.className='confetti-p';
@@ -96,12 +114,12 @@
       'height:'+size,
       'background:'+colours[Math.floor(Math.random()*colours.length)],
       'border-radius:'+(Math.random()>0.5?'50%':'2px'),
-      'animation-delay:'+(Math.random()*1.5)+'s',
-      'animation-duration:'+(Math.random()*0.8+1)+'s'
+      'animation-delay:'+(Math.random()*1.4)+'s',
+      'animation-duration:'+(Math.random()*0.9+1.1)+'s'
     ].join(';');
     layer.appendChild(p);
   }
-  setTimeout(function(){layer.innerHTML='';},2800);
+  setTimeout(function(){layer.innerHTML='';},3000);
 })();
 </script>
 {% endblock %}

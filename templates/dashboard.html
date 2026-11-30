@@ -5,12 +5,14 @@
 {% timezone event_timezone %}
 <div class="page-head">
   <div>
-    <h1>My activity</h1>
+    <span class="profile-avatar" aria-hidden="true">{{ user.first_name|default:user.username|first|upper }}</span><h1>Welcome, {{ user.first_name|default:user.username }}</h1>
     <p>Track your upcoming event passes and notifications.</p>
   </div>
   <a class="button secondary" href="/#events">Discover more events</a>
 </div>
 
+<section class="admin-stats" aria-label="My activity summary"><div class="stat-card"><span>Registered events</span><strong data-count>{{ seats|length }}</strong></div><div class="stat-card"><span>Upcoming</span><strong data-count>{{ upcoming_count }}</strong></div><div class="stat-card"><span>Completed</span><strong data-count>{{ completed_count }}</strong></div><div class="stat-card"><span>Account</span><a href="{% url 'profile' %}">My profile</a></div></section>
+<div class="quick-links overview"><a class="button secondary" href="{% url 'notifications' %}">Notification centre</a><a class="button secondary" href="/assistant/">Event assistant</a></div>
 <form class="panel" method="post" action="{% url 'email_preferences' %}">
   {% csrf_token %}
   <label><input type="checkbox" name="reminders" {% if reminders %}checked{% endif %}> Email me 30 minutes before events</label>
@@ -67,5 +69,6 @@
     </div>
   </section>
 </div>
+{% if recommendations %}<section class="overview panel"><h2>More events to explore</h2><div class="grid">{% for item in recommendations %}<article class="feed-item"><span class="badge">{{ item.category }}</span><h3><a href="{% url 'detail' item.pk %}">{{ item.title }}</a></h3><p>{{ item.starts_at|date:"j M · H:i T" }} · {{ item.venue }}</p></article>{% endfor %}</div></section>{% endif %}
 {% endtimezone %}
 {% endblock %}

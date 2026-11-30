@@ -11,6 +11,7 @@ from django.core import signing
 from django.core.mail import send_mail
 from django.db import transaction
 from django.urls import reverse
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from . import email_delivery
@@ -28,13 +29,25 @@ CHECK_INBOX = (
 def send_link(address, subject, instruction, path):
     try:
         body = f"{instruction}\n\n{public_base_url()}{path}"
+        html = render_to_string(
+            "email/account.html",
+            {
+                "subject": subject,
+                "instruction": instruction,
+                "link": public_base_url() + path,
+            },
+        )
         sender = os.getenv("EMAIL_FROM_ADDRESS") or os.getenv("SMTP_USER")
         if (
             os.getenv("EMAIL_HOST")
             and not email_delivery.email_config_status()["configured"]
         ):
             send_mail(
-                subject, body, os.getenv("DEFAULT_FROM_EMAIL") or sender, [address]
+                subject,
+                body,
+                os.getenv("DEFAULT_FROM_EMAIL") or sender,
+                [address],
+                html_message=html,
             )
         else:
             message = EmailMessage(policy=SMTP)
@@ -44,6 +57,7 @@ def send_link(address, subject, instruction, path):
             message["To"] = address
             message["Subject"] = subject
             message.set_content(body)
+            message.add_alternative(html, subtype="html")
             email_delivery.submit(message, lambda: None)
     except Exception as exc:
         logger.warning("Account email delivery failed (%s)", type(exc).__name__)
@@ -58,7 +72,7 @@ def send_verification(user, next_url):
     )
     return send_link(
         user.email,
-        "Verify your Campus Calendar email",
+        "Verify your Campus Events email",
         "Open this link within 24 hours and enter your password to verify your account.",
         path,
     )

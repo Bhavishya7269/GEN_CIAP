@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Students</h1><p>{{ page.paginator.count }} matching account{{ page.paginator.count|pluralize }}</p></div><a href="{% url 'organizer_dashboard' %}" class="button secondary">Organizer hub</a></div>
+<form role="search" class="panel" method="get"><label for="student-query">Search by name, email or username</label><div class="ai-box-row"><input type="search" id="student-query" name="q" value="{{ q }}"><button>Search</button></div></form>
+<div class="table-wrap overview" tabindex="0" aria-label="Student directory"><table class="data-table"><thead><tr><th>Student</th><th>Department</th><th>Year</th><th>Account</th><th>Registrations</th></tr></thead><tbody>{% for person in page %}<tr><td><strong>{{ person.first_name|default:person.username }}</strong><br>{{ person.email }}</td><td>{{ person.profile.department|default:"—" }}</td><td>{{ person.profile.year|default:"—" }}</td><td>{% if person.is_active %}Active{% else %}Inactive{% endif %}</td><td>{{ person.bookings }}</td></tr>{% empty %}<tr><td colspan="5">No matching students.</td></tr>{% endfor %}</tbody></table></div>
+{% include "components/pagination.html" %}{% endblock %}

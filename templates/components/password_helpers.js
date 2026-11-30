@@ -28,7 +28,16 @@
   const pw2 = document.querySelector('input[name=confirm_password]');
   if (pw1 && pw2) {
     const form = pw1.closest('form');
-    const err = document.createElement('p');
+    const strength = document.createElement('span');
+    strength.className = 'strength';
+    strength.setAttribute('aria-live', 'polite');
+    pw1.closest('p').appendChild(strength);
+    pw1.addEventListener('input', () => {
+      const length = pw1.value.length;
+      strength.textContent = !length ? '' : length < 10 ? 'Use at least 10 characters.' :
+        length < 16 ? 'Length meets the minimum. A longer passphrase is stronger.' : 'Long passphrase.';
+    });
+    const err = document.createElement('span');
     err.className = 'inline-error';
     err.setAttribute('role', 'alert');
     err.hidden = true;

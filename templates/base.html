@@ -1,32 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}Campus events{% endblock %} · College Event Registration and Notification System</title>
   <script>
     try { const t=localStorage.getItem('campus-theme'); if(t==='light'||t==='dark') document.documentElement.dataset.theme=t } catch {}
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;650;750;800&family=DM+Sans:wght@400;500;600;700&display=swap">
+  <link rel="preload" as="font" href="{% url 'campus_font' %}" type="font/woff2" crossorigin>
+  <link rel="icon" href="{% url 'campus_icon' %}" type="image/svg+xml">
   <style>{% include "style.css" %}{% block page_styles %}{% endblock %}</style>
 </head>
 <body>
+<div id="scroll-progress" aria-hidden="true"></div>
+<div class="ambient-aurora" aria-hidden="true"><span></span><span></span></div>
 {% include "components/icons.html" %}
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar"><div class="shell nav-shell">
-  <a href="/" class="brand"><span class="brand-mark">{% include "components/icon.html" with name="ticket" %}</span>Campus Calendar</a>
+  <a href="/" class="brand"><span class="brand-mark">{% include "components/icon.html" with name="ticket" %}</span><span>Campus<span class="brand-accent">Events</span></span></a>
   <nav id="main-nav" aria-label="Main navigation">
-    <a href="/#events" {% if request.path == '/' %}aria-current="page"{% endif %}>Discover events</a>
+    <a href="/" {% if request.path == '/' %}aria-current="page"{% endif %}>Home</a>
+    <a href="{% url 'explore' %}" {% if explore %}aria-current="page"{% endif %}>Explore events</a>
+    <a href="{% url 'explore' %}#categories">Categories</a>
+    <a href="{% url 'dashboard' %}" {% if request.path == '/me/' %}aria-current="page"{% endif %}>My activity</a>
+    <a href="{% url 'notifications' %}" aria-label="Notifications">{% include "components/icon.html" with name="bell" %}<span class="nav-mobile-label">Notifications</span></a>
     {% if user.is_authenticated %}
-    <a href="/assistant/" {% if request.path == '/assistant/' %}aria-current="page"{% endif %}>Event assistant</a>
-    <a href="/me/" {% if request.path == '/me/' %}aria-current="page"{% endif %}>My activity</a>
-    {% if user.is_staff %}
-    <a href="{% url 'organizer_dashboard' %}" {% if request.path == '/organizer/' %}aria-current="page"{% endif %}>Organizer hub</a>
-    <a href="/integrations/" {% if request.path == '/integrations/' %}aria-current="page"{% endif %}>Integrations</a>
-    <a class="button" href="{% url 'new' %}">Create event</a>
-    {% endif %}
-    <form method="post" action="/logout/">{% csrf_token %}<button class="nav-link">Log out</button></form>
-    {% else %}<a href="/login/">Log in</a><a class="button primary" href="/signup/">Create account</a>{% endif %}
+    {% if user.is_staff %}<a href="{% url 'organizer_dashboard' %}">Organizer hub</a>{% endif %}
+    <a class="button secondary" href="{% url 'profile' %}">Profile</a>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-link">Log out</button></form>
+    {% else %}<a href="{% url 'login' %}">Log in</a><a class="button primary" href="{% url 'signup' %}">Join campus</a>{% endif %}
   </nav>
   <button hidden class="icon-button" id="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
     <span class="light-icon">{% include "components/icon.html" with name="moon" %}</span><span class="dark-icon">{% include "components/icon.html" with name="sun" %}</span>
@@ -37,7 +38,7 @@
   {% if messages %}<div class="toast-stack">{% for message in messages %}<div class="toast {{ message.tags }}" role="status">{{ message }}<button aria-label="Dismiss notification" class="icon-button dismiss">{% include "components/icon.html" with name="close" %}</button></div>{% endfor %}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer class="shell">College Event Registration and Notification System</footer>
+<footer class="shell site-footer"><div><strong>Campus<span class="brand-accent">Events</span></strong><p>College Event Registration and Notification System</p></div><nav aria-label="Footer"><a href="{% url 'explore' %}">Explore events</a><a href="{% url 'dashboard' %}">My activity</a><a href="/assistant/">Event assistant</a></nav></footer>
 {% if user.is_authenticated %}{% include "components/chatbot.html" %}{% endif %}
 <script>{% include "components/shell.js" %}</script>{% block scripts %}{% endblock %}
 </body></html>

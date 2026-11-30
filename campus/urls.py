@@ -9,16 +9,43 @@ urlpatterns = [
     path("events/<int:pk>/", v.detail, name="detail"),
     path("events/fallback-preview.svg", api.fallback_preview, name="fallback_preview"),
     path("events/<int:pk>/image.png", api.image_serve, name="event_image"),
+    path(
+        "assets/campus-stage.webp",
+        v.brand_asset,
+        {"filename": "campus-stage.webp", "mime": "image/webp"},
+        name="campus_art",
+    ),
+    path(
+        "assets/dm-sans.woff2",
+        v.brand_asset,
+        {"filename": "dm-sans-latin.woff2", "mime": "font/woff2"},
+        name="campus_font",
+    ),
+    path(
+        "favicon.ico",
+        v.brand_asset,
+        {"filename": "ticket.svg", "mime": "image/svg+xml"},
+        name="campus_icon",
+    ),
+    path("explore/", v.home, {"explore": True}, name="explore"),
+    path("me/profile/", v.profile, name="profile"),
+    path("me/profile/edit/", v.profile, {"editing": True}, name="edit_profile"),
+    path("me/notifications/", v.notifications, name="notifications"),
+    path("organizer/students/", v.students, name="students"),
     path("signup/", v.account, {"mode": "signup"}, name="signup"),
     path("login/", v.account, {"mode": "login"}, name="login"),
-    path("verify-email/<str:token>/", v.account, {"mode": "login"}, name="verify_email"),
+    path(
+        "verify-email/<str:token>/", v.account, {"mode": "login"}, name="verify_email"
+    ),
     path("forgot-password/", v.forgot_password, name="forgot_password"),
     path("reset-password/<str:token>/", v.reset_password, name="reset_password"),
     path("logout/", v.logout, name="logout"),
     path("me/", v.dashboard, name="dashboard"),
     path("events/<int:pk>/register/", v.seat, name="register"),
     path("events/<int:pk>/booked/", v.booked, name="booked"),
-    path("events/<int:pk>/retry-email/", v.retry_confirmation_email, name="retry_email"),
+    path(
+        "events/<int:pk>/retry-email/", v.retry_confirmation_email, name="retry_email"
+    ),
     path("events/<int:pk>/withdraw/", v.seat, {"cancel": True}, name="withdraw"),
     path("organizer/", v.organizer_dashboard, name="organizer_dashboard"),
     path("organizer/new/", v.edit, name="new"),
@@ -57,3 +84,34 @@ def not_found(request, exception):
 
 
 handler404 = not_found
+
+
+def forbidden(request, exception):
+    from django.shortcuts import render
+
+    return render(
+        request,
+        "error.html",
+        {
+            "heading": "Access restricted",
+            "message": "This page requires an authorized account.",
+        },
+        status=403,
+    )
+
+
+def server_error(request):
+    if request.path.startswith("/api/"):
+        return api.failure(500, "The request could not be completed.")
+    from django.shortcuts import render
+
+    return render(
+        request,
+        "error.html",
+        {"heading": "Something went wrong", "message": "Please try again in a moment."},
+        status=500,
+    )
+
+
+handler403 = forbidden
+handler500 = server_error
