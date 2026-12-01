@@ -113,13 +113,13 @@ class Signup(forms.Form):
 class Login(forms.Form):
     email = forms.CharField(
         max_length=150,
-        label="Email address",
-        widget=forms.EmailInput(
+        label="Username",
+        widget=forms.TextInput(
             attrs={
-                "id": "login-email",
+                "id": "login-username",
                 "autocomplete": "username",
                 "autocapitalize": "none",
-                "placeholder": "you@college.edu",
+                "placeholder": "Enter your username",
             }
         ),
     )

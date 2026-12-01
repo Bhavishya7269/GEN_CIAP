@@ -225,47 +225,31 @@ def account(request, mode, token=None):
         return redirect(
             reverse("login", query={"next": next_url} if next_url else None)
         )
-    if (
-        identity
-        and not Profile.objects.filter(
-            user_id=identity[0],
-            user__email=identity[1],
-            user__is_active=False,
-            verification_requested_at__isnull=False,
-        ).exists()
-    ):
-        messages.info(
-            request,
-            "This verification link is no longer needed or valid. Please log in.",
+    pending_user = None
+    if identity:
+        pending_user = (
+            User.objects.filter(
+                pk=identity[0],
+                email=identity[1],
+                is_active=False,
+                profile__verification_requested_at__isnull=False,
+            )
+            .only("username")
+            .first()
         )
-        return redirect(
-            reverse("login", query={"next": next_url} if next_url else None)
-        )
+        if not pending_user:
+            messages.info(
+                request,
+                "This verification link is no longer needed or valid. Please log in.",
+            )
+            return redirect(
+                reverse("login", query={"next": next_url} if next_url else None)
+            )
     form = (Signup if signup else Login)(
         request.POST if request.method == "POST" else None,
         auto_id=f"{mode}_%s",
-        initial={"email": identity[1]} if identity else None,
+        initial={"email": pending_user.username} if pending_user else None,
     )
-    username_mode = (
-        not signup
-        and not identity
-        and (
-            request.GET.get("method") == "username"
-            or request.POST.get("method") == "username"
-        )
-    )
-    if username_mode:
-        from django import forms
-
-        form.fields["email"].label = "Username"
-        form.fields["email"].widget = forms.TextInput(
-            attrs={
-                "id": "login-username",
-                "autocomplete": "username",
-                "autocapitalize": "none",
-                "placeholder": "e.g. alex_v",
-            }
-        )
     if identity:
         form.fields["email"].disabled = True
     status_code = 200
@@ -331,7 +315,7 @@ def account(request, mode, token=None):
                         60 * 60 * 24 * 30 if d["remember_me"] else 0
                     )
                     messages.success(
-                        request, f"Logged in as {user.email or user.username}."
+                        request, f"Logged in as {user.username}."
                     )
                     return redirect(
                         next_url
@@ -353,7 +337,6 @@ def account(request, mode, token=None):
             if signup
             else ("Verify email and log in" if identity else "Log in"),
             "mode": mode,
-            "username_mode": username_mode,
             "verifying": bool(identity),
             "next": next_url,
         },

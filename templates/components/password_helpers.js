@@ -24,44 +24,6 @@
     wrap.appendChild(btn);
   });
 
-  const loginTabs = document.querySelector('[data-login-tabs]');
-  const loginInput = document.querySelector('#login-email, #login-username');
-  const loginLabel = document.querySelector('[data-login-label]');
-  const loginMethod = document.querySelector('[data-login-method]');
-  if (loginTabs && loginInput && loginLabel && loginMethod) {
-    loginTabs.addEventListener('click', e => {
-      const tab = e.target.closest('[data-login-mode]');
-      if (!tab) return;
-      e.preventDefault();
-      const useUser = tab.dataset.loginMode === 'username';
-      loginTabs.querySelectorAll('[data-login-mode]').forEach(el => {
-        const active = el === tab;
-        el.classList.toggle('is-active', active);
-        el.setAttribute('aria-selected', String(active));
-      });
-      loginMethod.value = useUser ? 'username' : '';
-      loginInput.type = useUser ? 'text' : 'email';
-      loginInput.id = useUser ? 'login-username' : 'login-email';
-      loginInput.placeholder = useUser ? 'e.g. alex_v' : 'you@college.edu';
-      loginLabel.textContent = useUser ? 'Username' : 'Email address';
-      loginLabel.setAttribute('for', loginInput.id);
-      if (window.history && history.replaceState) {
-        history.replaceState(null, '', tab.getAttribute('href'));
-      }
-      loginInput.focus();
-    });
-    const loginForm = loginInput.closest('form');
-    loginInput.addEventListener('invalid', e => {
-      const val = loginInput.value.trim();
-      if (loginInput.type === 'email' && val && !val.includes('@') && /^[a-zA-Z0-9_.-]{3,150}$/.test(val)) {
-        e.preventDefault();
-        loginInput.type = 'text';
-        loginMethod.value = 'username';
-        if (loginForm) loginForm.submit();
-      }
-    });
-  }
-
   const usernameInput = document.querySelector('input[name="username"]');
   const usernameBadge = document.querySelector('[data-username-check]');
   if (usernameInput && usernameBadge) {

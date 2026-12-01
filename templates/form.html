@@ -8,7 +8,7 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <div class="auth-card-head">
       <h1 id="auth-heading">{% if mode == "signup" %}Create an account{% else %}{{ title }}{% endif %}</h1>
-      <p>{% if mode == "signup" %}Join CampusEvents to reserve seats and get instant event passes.{% else %}Welcome back — sign in to view your passes and activity.{% endif %}</p>
+      <p>{% if mode == "signup" %}Join CampusEvents with a unique username for fast sign-in and instant event passes.{% else %}Sign in with your username and password to view your passes and activity.{% endif %}</p>
     </div>
 
     {% if form.non_field_errors %}
@@ -24,15 +24,6 @@
         </div>
 
         <div class="auth-field">
-          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
-          <div class="input-status-wrap">
-            {{ form.username }}
-            <span class="username-check" data-username-check aria-hidden="true">✓</span>
-          </div>
-          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-        </div>
-
-        <div class="auth-field">
           <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
           {{ form.email }}
           {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
@@ -42,6 +33,15 @@
           <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
           {{ form.age }}
           {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+          <div class="input-status-wrap">
+            {{ form.username }}
+            <span class="username-check" data-username-check aria-hidden="true">✓</span>
+          </div>
+          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
         </div>
 
         <div class="auth-field">
@@ -77,16 +77,9 @@
       <button class="auth-submit">{{ title }}</button>
       <p class="auth-footer-note">Already have an account? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a></p>
     {% else %}
-      {% if not verifying %}
-      <div class="auth-tabs" role="tablist" aria-label="Sign in method" data-login-tabs>
-        <a href="?next={{ next|urlencode }}" class="auth-tab {% if not username_mode %}is-active{% endif %}" role="tab" aria-selected="{% if not username_mode %}true{% else %}false{% endif %}" data-login-mode="email">Email</a>
-        <a href="?method=username&amp;next={{ next|urlencode }}" class="auth-tab {% if username_mode %}is-active{% endif %}" role="tab" aria-selected="{% if username_mode %}true{% else %}false{% endif %}" data-login-mode="username">Username</a>
-      </div>
-      <input type="hidden" name="method" value="{% if username_mode %}username{% endif %}" data-login-method>
-      {% endif %}
       <div class="auth-grid" style="grid-template-columns:1fr">
         <div class="auth-field">
-          <label for="{{ form.email.id_for_label }}" data-login-label>{{ form.email.label }}</label>
+          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
           {{ form.email }}
           {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
         </div>
