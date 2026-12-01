@@ -5,65 +5,94 @@
 {% timezone event_timezone %}
 <a class="back-link" href="/#events">{% include "components/icon.html" with name="arrow-left" %} Back to all events</a>
 
-<section class="event-banner art-{{ event.category|slugify }}">
+<section class="event-banner detail-hero art-{{ event.category|slugify }}">
   <img class="event-banner-img" src="{% if event.image_url and event.image_source != 'fallback' %}{{ event.image_url }}{% else %}{% url 'category_cover' event.category|slugify|default:'other' %}{% endif %}" alt="{{ event.image_alt|default:event.title }}" loading="eager">
   <span class="cover-art" aria-hidden="true"></span>
   <span class="badge">{{ event.category }}</span>
   <h1>{{ event.title }}</h1>
   <div class="event-banner-meta">
-    <span>{% include "components/icon.html" with name="calendar" %} {{ event.starts_at|date:"D, j F Y · H:i T" }}</span>
-    <span>{% include "components/icon.html" with name="pin" %} {{ event.venue }}</span>
-    {% if not event.cancelled and event.deadline > now and event.starts_at > now %}
-    <span class="banner-countdown">{% include "components/icon.html" with name="spark" %} <span data-countdown="{{ event.starts_at|date:'c' }}">…</span> to go</span>
-    {% endif %}
+    <span>{% include "components/icon.html" with name="pin" %} Presented at {{ event.venue }}</span>
+  </div>
+</section>
+
+<section class="detail-strip" aria-label="Event summary">
+  <div class="detail-pill">
+    {% include "components/icon.html" with name="calendar" %}
+    <div><small>THE DATE</small><strong>{{ event.starts_at|date:"M j, Y" }}</strong></div>
+  </div>
+  <div class="detail-pill">
+    {% include "components/icon.html" with name="spark" %}
+    <div><small>THE TIME</small><strong>{{ event.starts_at|date:"H:i T" }}</strong></div>
+  </div>
+  <div class="detail-pill">
+    {% include "components/icon.html" with name="pin" %}
+    <div><small>THE PLACE</small><strong>{{ event.venue }}</strong></div>
   </div>
 </section>
 
 <div class="detail-layout">
-  <article class="panel">
-    <h2 style="margin-top:0">About this event</h2>
+  <article class="panel detail-story">
+    <h2 style="margin-top:0">The experience</h2>
     <p class="copy">{{ event.description }}</p>
 
-    <div class="meta-grid" style="margin-top:1.5rem">
-      <div class="meta-item">
+    <h3 class="detail-subhead">The rundown</h3>
+    <div class="rundown-list">
+      <div class="rundown-row">
         <span>Starts</span>
-        <strong>{{ event.starts_at|date:"j F Y, H:i T" }}</strong>
+        <strong>{{ event.starts_at|date:"D, j F Y · H:i T" }}</strong>
       </div>
-      <div class="meta-item">
+      <div class="rundown-row">
         <span>Register By</span>
-        <strong>{{ event.deadline|date:"j F Y, H:i T" }}</strong>
+        <strong>{{ event.deadline|date:"D, j F Y · H:i T" }}</strong>
       </div>
-      <div class="meta-item">
+      <div class="rundown-row">
         <span>Venue</span>
         <strong>{{ event.venue }}</strong>
       </div>
-      <div class="meta-item">
+      <div class="rundown-row">
         <span>Category</span>
         <strong>{{ event.category }}</strong>
       </div>
     </div>
   </article>
 
-  <aside class="panel">
-    <h2 style="margin-top:0">Registration</h2>
-    <div class="seat-meter">
-      <div style="display:flex;justify-content:space-between;font-size:.92rem">
-        <strong>{{ taken }} of {{ event.capacity }} seats reserved</strong>
-        {% if event.cancelled %}<span class="badge badge-cancelled">Cancelled</span>
-        {% elif registered %}<span class="badge badge-open">Registered</span>
-        {% elif event.deadline <= now or event.starts_at <= now %}<span class="badge badge-closed">Closed</span>
-        {% elif taken >= event.capacity %}<span class="badge badge-full">Full</span>
-        {% else %}<span class="badge badge-open">Open</span>{% endif %}
-      </div>
-      <progress aria-label="Seats reserved" value="{{ taken }}" max="{{ event.capacity }}"></progress>
+  <aside class="panel detail-booking">
+    <div class="booking-top">
+      <span>Your next campus memory</span>
+      {% include "components/icon.html" with name="ticket" %}
     </div>
+    <div class="booking-price"><strong>Free</strong><span>for campus students</span></div>
+
+    <div class="booking-stats">
+      <div><span>Event capacity</span><strong>{{ event.capacity }} students</strong></div>
+      <div>
+        <span>Registration</span>
+        {% if event.cancelled %}<strong class="status-text-err">Cancelled</strong>
+        {% elif registered %}<strong class="status-text-ok">Registered · Pass active</strong>
+        {% elif event.deadline <= now or event.starts_at <= now %}<strong class="muted">Closed</strong>
+        {% elif taken >= event.capacity %}<strong class="status-text-err">Full (0 left)</strong>
+        {% else %}<strong class="status-text-ok">Open · {{ remaining }} left</strong>{% endif %}
+      </div>
+    </div>
+
+    <div class="seat-meter">
+      <progress aria-label="Seats reserved" value="{{ taken }}" max="{{ event.capacity }}"></progress>
+      <small class="muted">{{ taken }} of {{ event.capacity }} seats reserved · updated live</small>
+    </div>
+
+    {% if not event.cancelled and event.deadline > now and event.starts_at > now %}
+    <div class="countdown-box">
+      <small>THE COUNTDOWN IS ON</small>
+      <strong data-countdown-full="{{ event.starts_at|date:'c' }}">…</strong>
+    </div>
+    {% endif %}
 
     {% if event.cancelled %}
       <p class="notice" style="background:var(--error-bg);color:var(--error)">This event has been cancelled by the organizer.</p>
     {% elif registered %}
       <p class="notice" style="background:var(--success-bg);color:var(--success)">You are registered for this event.</p>
-      <div class="actions">
-        <a class="button" href="{% url 'booked' event.pk %}">View My Pass</a>
+      <div class="actions" style="margin-bottom:0">
+        <a class="button" style="flex:1" href="{% url 'booked' event.pk %}">View My Pass</a>
         <form method="post" action="{% url 'withdraw' event.pk %}" onsubmit="return confirm('Cancel your registration?')">
           {% csrf_token %}
           <button class="danger">Cancel my registration</button>
@@ -76,11 +105,12 @@
     {% elif user.is_authenticated %}
       <form method="post" action="{% url 'register' event.pk %}">
         {% csrf_token %}
-        <button style="width:100%">Register for event</button>
+        <button style="width:100%">Register for event →</button>
       </form>
     {% else %}
-      <a class="button" style="width:100%" href="{% url 'login' %}?next={% url 'detail' event.pk %}">Log in to register</a>
+      <a class="button" style="width:100%" href="{% url 'login' %}?next={% url 'detail' event.pk %}">Log in to register →</a>
     {% endif %}
+    <p class="booking-footnote">Instant registration. Digital pass included.</p>
 
     {% if user.is_staff %}
     <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--line)">

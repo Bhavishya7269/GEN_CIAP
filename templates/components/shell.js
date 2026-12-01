@@ -59,6 +59,21 @@
     }
     tick();
   });
+
+  document.querySelectorAll('[data-countdown-full]').forEach(el => {
+    const target = new Date(el.dataset.countdownFull).getTime();
+    function tickFull() {
+      const diff = target - Date.now();
+      if (diff <= 0) { el.textContent = 'Live now'; return; }
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      el.textContent = `${d}d ${h}h ${m}m ${s}s`;
+      setTimeout(tickFull, 1000);
+    }
+    tickFull();
+  });
 })();
 
 (() => {

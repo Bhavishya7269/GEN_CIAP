@@ -24,6 +24,61 @@
     wrap.appendChild(btn);
   });
 
+  const stepRoot = document.querySelector('[data-signup-steps]');
+  if (stepRoot) {
+    const tabs = [...stepRoot.querySelectorAll('[data-step-tab]')];
+    const panels = [...stepRoot.querySelectorAll('[data-step-panel]')];
+    const nextBtns = [...stepRoot.querySelectorAll('[data-step-next]')];
+    const prevBtns = [...stepRoot.querySelectorAll('[data-step-prev]')];
+    const actionsWraps = [...stepRoot.querySelectorAll('.auth-step-actions')];
+    let current = Number(stepRoot.dataset.initialStep || '1');
+
+    nextBtns.forEach(b => { b.hidden = false; });
+    prevBtns.forEach(b => { b.hidden = false; });
+    actionsWraps.forEach(w => { w.hidden = false; });
+
+    function showStep(n) {
+      current = Math.max(1, Math.min(panels.length, n));
+      panels.forEach((p, idx) => p.classList.toggle('is-active', idx + 1 === current));
+      tabs.forEach((t, idx) => {
+        const active = idx + 1 === current;
+        t.classList.toggle('is-active', active);
+        t.classList.toggle('is-done', idx + 1 < current);
+        t.setAttribute('aria-selected', String(active));
+      });
+    }
+
+    function validateStep(stepNum) {
+      const panel = panels[stepNum - 1];
+      if (!panel) return true;
+      const inputs = [...panel.querySelectorAll('input, select, textarea')];
+      for (const el of inputs) {
+        if (!el.checkValidity()) {
+          el.reportValidity();
+          return false;
+        }
+      }
+      return true;
+    }
+
+    nextBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (validateStep(current)) showStep(Number(btn.dataset.stepNext));
+      });
+    });
+    prevBtns.forEach(btn => {
+      btn.addEventListener('click', () => showStep(Number(btn.dataset.stepPrev)));
+    });
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = Number(tab.dataset.stepTab);
+        if (target <= current || validateStep(current)) showStep(target);
+      });
+    });
+
+    showStep(current);
+  }
+
   const usernameInput = document.querySelector('input[name="username"]');
   const usernameBadge = document.querySelector('[data-username-check]');
   if (usernameInput && usernameBadge) {

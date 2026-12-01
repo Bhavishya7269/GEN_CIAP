@@ -5,8 +5,17 @@
 <section class="auth-stage {% if mode == 'login' %}auth-stage-compact{% endif %}" aria-labelledby="auth-heading">
   <aside class="auth-art" aria-hidden="true">
     <img src="{% url 'campus_art' %}" alt="" width="440" height="500">
-    <div class="auth-art-copy"><span class="auth-art-brand">{% include "components/icon.html" with name="ticket" %} campusevents<span>.</span></span><p>{% if mode == "signup" %}A little less ordinary.<br>A lot more unforgettable.{% else %}Welcome back to your<br>campus experience.{% endif %}</p><small>The people, the possibilities, the moments.<br>It all starts with showing up.</small></div>
-    <span class="auth-art-note">YOUR ALL-ACCESS CAMPUS PASS</span>
+    <span class="auth-art-brand">{% include "components/icon.html" with name="ticket" %} campusevents<span>.</span></span>
+    <span class="auth-art-note">YOUR NEXT CHAPTER STARTS HERE</span>
+    <div class="auth-pass-float">
+      <span class="auth-pass-icon">{% include "components/icon.html" with name="ticket" %}</span>
+      <p>A little less ordinary.<br>A lot more unforgettable.</p>
+      <div class="auth-pass-foot"><span>YOUR ALL-ACCESS CAMPUS PASS</span><span>→</span></div>
+    </div>
+    <div class="auth-art-copy">
+      <p>Welcome {% if mode == "login" %}back {% endif %}to your <em>campus experience.</em></p>
+      <small>The people, the possibilities, the moments. It all starts with showing up.</small>
+    </div>
   </aside>
   <form id="main-form" class="panel auth-card" method="post" enctype="multipart/form-data">
     {% csrf_token %}
@@ -14,8 +23,8 @@
     <a class="auth-back" href="/">← Back to campus</a>
     <span class="auth-eyebrow">{% if mode == "signup" %}MAKE YOURSELF AT HOME{% else %}YOUR CAMPUS IS CALLING{% endif %}</span>
     <div class="auth-card-head">
-      <h1 id="auth-heading">{% if mode == "signup" %}Create an account{% else %}{{ title }}{% endif %}</h1>
-      <p>{% if mode == "signup" %}Create your campus account and get your next event pass.{% else %}Sign in to find your people and pick up where you left off.{% endif %}</p>
+      <h1 id="auth-heading">{% if mode == "signup" %}Create your account.{% else %}Good to see you again.{% endif %}</h1>
+      <p>{% if mode == "signup" %}Big moments. New connections. One account.{% else %}Sign in with your username to pick up where the good times left off.{% endif %}</p>
     </div>
 
     {% if form.non_field_errors %}
@@ -23,66 +32,87 @@
     {% endif %}
 
     {% if mode == "signup" %}
-      <div class="auth-grid">
-        <div class="auth-field">
-          <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
-          {{ form.name }}
-          {% if form.name.errors %}<ul class="errorlist">{% for err in form.name.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+      <div class="auth-steps" data-signup-steps data-initial-step="{% if form.password.errors or form.confirm_password.errors %}3{% elif form.department.errors or form.year.errors or form.username.errors %}2{% else %}1{% endif %}">
+        <div class="auth-step-bar" role="tablist" aria-label="Registration steps">
+          <button type="button" class="auth-step-tab is-active" data-step-tab="1" role="tab" aria-selected="true"><span>01 Personal</span></button>
+          <button type="button" class="auth-step-tab" data-step-tab="2" role="tab" aria-selected="false"><span>02 Academic</span></button>
+          <button type="button" class="auth-step-tab" data-step-tab="3" role="tab" aria-selected="false"><span>03 Security</span></button>
         </div>
 
-        <div class="auth-field">
-          <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
-          {{ form.email }}
-          {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-        </div>
+        <div class="auth-step-panel is-active" data-step-panel="1">
+          <div class="auth-grid auth-grid-stack">
+            <div class="auth-field">
+              <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+              {{ form.name }}
+              {% if form.name.errors %}<ul class="errorlist">{% for err in form.name.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
 
-        <div class="auth-field">
-          <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
-          {{ form.age }}
-          {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-        </div>
+            <div class="auth-field">
+              <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+              {{ form.email }}
+              {% if form.email.errors %}<ul class="errorlist">{% for err in form.email.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
 
-        <div class="auth-field">
-          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
-          <div class="input-status-wrap">
-            {{ form.username }}
-            <span class="username-check" data-username-check aria-hidden="true">✓</span>
+            <div class="auth-field">
+              <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
+              {{ form.age }}
+              {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
           </div>
-          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+          <button type="button" class="auth-submit" data-step-next="2" hidden>Continue →</button>
         </div>
 
-        <div class="auth-field">
-          <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
-          {{ form.password }}
-          {% if form.password.errors %}<ul class="errorlist">{% for err in form.password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        <div class="auth-step-panel" data-step-panel="2">
+          <div class="auth-grid auth-grid-stack">
+            <div class="auth-field">
+              <label for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="muted">(optional)</span></label>
+              {{ form.department }}
+              {% if form.department.errors %}<ul class="errorlist">{% for err in form.department.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+
+            <div class="auth-field">
+              <label for="{{ form.year.id_for_label }}">{{ form.year.label }} <span class="muted">(optional)</span></label>
+              {{ form.year }}
+              {% if form.year.errors %}<ul class="errorlist">{% for err in form.year.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+
+            <div class="auth-field">
+              <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+              <div class="input-status-wrap">
+                {{ form.username }}
+                <span class="username-check" data-username-check aria-hidden="true">✓</span>
+              </div>
+              {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+          </div>
+          <div class="auth-step-actions" hidden>
+            <button type="button" class="button ghost" data-step-prev="1">← Back</button>
+            <button type="button" class="auth-submit" data-step-next="3">Continue →</button>
+          </div>
         </div>
 
-        <div class="auth-field">
-          <label for="{{ form.confirm_password.id_for_label }}">{{ form.confirm_password.label }}</label>
-          {{ form.confirm_password }}
-          {% if form.confirm_password.errors %}<ul class="errorlist">{% for err in form.confirm_password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        <div class="auth-step-panel" data-step-panel="3">
+          <div class="auth-grid auth-grid-stack">
+            <div class="auth-field">
+              <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+              {{ form.password }}
+              {% if form.password.errors %}<ul class="errorlist">{% for err in form.password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+
+            <div class="auth-field">
+              <label for="{{ form.confirm_password.id_for_label }}">{{ form.confirm_password.label }}</label>
+              {{ form.confirm_password }}
+              {% if form.confirm_password.errors %}<ul class="errorlist">{% for err in form.confirm_password.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+          </div>
+          <div class="auth-step-actions">
+            <button type="button" class="button ghost" data-step-prev="2" hidden>← Back</button>
+            <button class="auth-submit">{{ title }} →</button>
+          </div>
         </div>
       </div>
 
-      <details class="auth-optional" {% if form.department.errors or form.year.errors %}open{% endif %}>
-        <summary>Academic info <span class="muted">(optional)</span></summary>
-        <div class="auth-grid" style="margin-top:.75rem">
-          <div class="auth-field">
-            <label for="{{ form.department.id_for_label }}">{{ form.department.label }}</label>
-            {{ form.department }}
-            {% if form.department.errors %}<ul class="errorlist">{% for err in form.department.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-          </div>
-
-          <div class="auth-field">
-            <label for="{{ form.year.id_for_label }}">{{ form.year.label }}</label>
-            {{ form.year }}
-            {% if form.year.errors %}<ul class="errorlist">{% for err in form.year.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-          </div>
-        </div>
-      </details>
-
-      <button class="auth-submit">{{ title }}</button>
-      <p class="auth-footer-note">Already have an account? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Login</a></p>
+      <p class="auth-footer-note">Already part of the campus? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in</a></p>
     {% else %}
       <div class="auth-grid" style="grid-template-columns:1fr">
         <div class="auth-field">
