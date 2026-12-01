@@ -3,12 +3,19 @@
 {% block content %}
 {% if mode == "signup" or mode == "login" %}
 <section class="auth-stage {% if mode == 'login' %}auth-stage-compact{% endif %}" aria-labelledby="auth-heading">
+  <aside class="auth-art" aria-hidden="true">
+    <img src="{% url 'campus_art' %}" alt="" width="440" height="500">
+    <div class="auth-art-copy"><span class="auth-art-brand">{% include "components/icon.html" with name="ticket" %} campusevents<span>.</span></span><p>{% if mode == "signup" %}A little less ordinary.<br>A lot more unforgettable.{% else %}Welcome back to your<br>campus experience.{% endif %}</p><small>The people, the possibilities, the moments.<br>It all starts with showing up.</small></div>
+    <span class="auth-art-note">YOUR ALL-ACCESS CAMPUS PASS</span>
+  </aside>
   <form id="main-form" class="panel auth-card" method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <a class="auth-back" href="/">← Back to campus</a>
+    <span class="auth-eyebrow">{% if mode == "signup" %}MAKE YOURSELF AT HOME{% else %}YOUR CAMPUS IS CALLING{% endif %}</span>
     <div class="auth-card-head">
       <h1 id="auth-heading">{% if mode == "signup" %}Create an account{% else %}{{ title }}{% endif %}</h1>
-      <p>{% if mode == "signup" %}Join CampusEvents with a unique username for fast sign-in and instant event passes.{% else %}Sign in with your username and password to view your passes and activity.{% endif %}</p>
+      <p>{% if mode == "signup" %}Create your campus account and get your next event pass.{% else %}Sign in to find your people and pick up where you left off.{% endif %}</p>
     </div>
 
     {% if form.non_field_errors %}
@@ -32,16 +39,8 @@
         <div class="auth-field">
           <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
           {{ form.age }}
+          {% if form.age.help_text %}<small class="field-help">{{ form.age.help_text }}</small>{% endif %}
           {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
-        </div>
-
-        <div class="auth-field">
-          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
-          <div class="input-status-wrap">
-            {{ form.username }}
-            <span class="username-check" data-username-check aria-hidden="true">✓</span>
-          </div>
-          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
         </div>
 
         <div class="auth-field">
