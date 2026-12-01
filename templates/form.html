@@ -39,8 +39,16 @@
         <div class="auth-field">
           <label for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
           {{ form.age }}
-          {% if form.age.help_text %}<small class="field-help">{{ form.age.help_text }}</small>{% endif %}
           {% if form.age.errors %}<ul class="errorlist">{% for err in form.age.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+          <div class="input-status-wrap">
+            {{ form.username }}
+            <span class="username-check" data-username-check aria-hidden="true">✓</span>
+          </div>
+          {% if form.username.errors %}<ul class="errorlist">{% for err in form.username.errors %}<li>{{ err }}</li>{% endfor %}</ul>{% endif %}
         </div>
 
         <div class="auth-field">
@@ -57,7 +65,7 @@
       </div>
 
       <details class="auth-optional" {% if form.department.errors or form.year.errors %}open{% endif %}>
-        <summary>Academic info <span class="muted">(optional · department &amp; year)</span></summary>
+        <summary>Academic info <span class="muted">(optional)</span></summary>
         <div class="auth-grid" style="margin-top:.75rem">
           <div class="auth-field">
             <label for="{{ form.department.id_for_label }}">{{ form.department.label }}</label>
