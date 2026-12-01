@@ -2,6 +2,9 @@
 
 A standalone university practical for student event registration, organizer announcements, a Gemini event assistant and signed integration webhooks. This repository, database and credentials belong to this application.
 
+- **CIA-P Project Report:** [docs/CIA-P-Report.md](docs/CIA-P-Report.md) (USN: `2102608901`)
+- **Live Website:** https://genai-ciap-events.vercel.app
+
 Django serves the accessible HTML interface and versioned JSON API together, so a beginner needs one server and no frontend build. SQLite works offline for the demo. Dedicated Neon PostgreSQL supplies durable storage and database access controls on Vercel.
 
 ## Run locally
