@@ -1,6 +1,6 @@
 <article class="event-card">
   <div class="cover art-{{ event.category|slugify }}">
-    <img class="event-cover-img" src="{% if event.image_url %}{{ event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ event.category|urlencode }}&amp;title={{ event.title|urlencode }}{% endif %}" alt="{{ event.image_alt|default:event.title }}" width="400" height="225" loading="lazy">
+    <img class="event-cover-img" src="{% if event.image_url and event.image_source != 'fallback' %}{{ event.image_url }}{% else %}{% url 'category_cover' event.category|slugify|default:'other' %}{% endif %}" alt="{{ event.image_alt|default:event.title }}" width="400" height="225" loading="lazy">
 
     <span class="category-badge">{{ event.category }}</span>
     <time class="calendar-date" datetime="{{ event.starts_at|date:'c' }}"><span>{{ event.starts_at|date:"M" }}</span><b>{{ event.starts_at|date:"d" }}</b></time>

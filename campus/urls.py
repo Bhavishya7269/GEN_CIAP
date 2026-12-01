@@ -22,6 +22,11 @@ urlpatterns = [
         name="campus_font",
     ),
     path(
+        "assets/covers/<slug:slug>.jpg",
+        v.cover_asset,
+        name="category_cover",
+    ),
+    path(
         "favicon.ico",
         v.brand_asset,
         {"filename": "ticket.svg", "mime": "image/svg+xml"},

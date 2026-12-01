@@ -15,8 +15,8 @@
   <section class="spotlight" aria-label="Featured upcoming events">
   {% for feature in spotlights %}
     <div class="feature" {% if not forloop.first %}hidden{% endif %}>
-      <a class="feature-poster {% if feature.image_source == 'fallback' and feature.category == 'Music' or feature.image_source == 'fallback' and feature.category == 'Arts' %}stage-art{% endif %}" href="{% url 'detail' feature.pk %}">
-        <img src="{% if feature.image_url and feature.image_source != 'fallback' %}{{ feature.image_url }}{% elif feature.category|lower == 'music' or feature.category|lower == 'arts' %}{% url 'campus_art' %}{% else %}{% url 'fallback_preview' %}?category={{ feature.category|urlencode }}{% endif %}" alt="" width="440" height="480">
+      <a class="feature-poster" href="{% url 'detail' feature.pk %}">
+        <img src="{% if feature.image_url and feature.image_source != 'fallback' %}{{ feature.image_url }}{% else %}{% url 'category_cover' feature.category|slugify|default:'other' %}{% endif %}" alt="" width="440" height="480">
         <span class="feature-tag"><span class="live-dot" aria-hidden="true"></span>{% include "components/icon.html" with name="spark" %} Campus spotlight</span>
         <span class="feature-bottom"><span class="feature-date"><b>{{ feature.starts_at|date:"d" }}</b>{{ feature.starts_at|date:"M" }}</span><span><small>{{ feature.category }}</small><strong>{{ feature.title }}</strong></span></span>
       </a>
@@ -32,7 +32,15 @@
 </section>
 {% endif %}
 <section id="events" aria-labelledby="calendar-title">
-  <div class="section-title">{% if explore %}<h1 id="calendar-title">Explore events</h1>{% else %}<h2 id="calendar-title">Explore events</h2>{% endif %}<span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · {{ event_timezone }}</span></div>
+  {% if explore %}
+  <header class="explore-head">
+    <span class="auth-eyebrow">YOUR NEXT “I WAS THERE” STARTS HERE</span>
+    <h1 id="calendar-title">Go find your <em>thing.</em></h1>
+    <p>Big stages. Bright ideas. Unexpected connections. Explore what’s happening around you.</p>
+  </header>
+  {% else %}
+  <div class="section-title"><h2 id="calendar-title">Explore events</h2><span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · {{ event_timezone }}</span></div>
+  {% endif %}
   <form action="{% url 'explore' %}#events" class="discovery" role="search">
     <label>Search events<input name="q" type="search" value="{{ q }}" placeholder="Title, venue or category"></label>
     <label>Event date<input type="date" name="day" value="{{ day }}"></label>
@@ -43,6 +51,20 @@
     <a {% if not category %}aria-current="true"{% endif %} href="{% url 'explore' %}{% querystring category=None page=None %}#events">All categories</a>
     {% for name in categories %}<a {% if category == name %}aria-current="true"{% endif %} href="{% url 'explore' %}{% querystring category=name page=None %}#events">{{ name }}</a>{% endfor %}
   </nav>
+  {% if explore and spotlights and not q and not category and not day %}
+  {% with top=spotlights.0 %}
+  <a class="explore-spotlight" href="{% url 'detail' top.pk %}">
+    <img src="{% if top.image_url and top.image_source != 'fallback' %}{{ top.image_url }}{% else %}{% url 'category_cover' top.category|slugify|default:'other' %}{% endif %}" alt="" loading="eager">
+    <div class="explore-spotlight-body">
+      <span class="auth-eyebrow" style="margin-bottom:.4rem">THE ONE YOU DON'T WANT TO MISS</span>
+      <strong>{{ top.title }}</strong>
+      <p>{{ top.starts_at|date:"M j" }} · {{ top.venue }}</p>
+      <span class="explore-spotlight-cta">Get the full experience →</span>
+    </div>
+  </a>
+  {% endwith %}
+  {% endif %}
+  {% if explore %}<div class="section-title" style="margin-top:2rem"><h2>Events</h2><span>{{ page.paginator.count }} event{{ page.paginator.count|pluralize }} · {{ event_timezone }}</span></div>{% endif %}
   <div class="event-grid">{% for event in page %}{% include "components/event_card.html" %}{% empty %}<div class="empty panel"><h3>No events found</h3><p>Try a different date, category or search term.</p><a href="{% url 'explore' %}">Clear filters</a></div>{% endfor %}</div>
   {% include "components/pagination.html" %}
 </section>

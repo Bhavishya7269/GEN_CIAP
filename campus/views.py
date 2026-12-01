@@ -835,3 +835,43 @@ def brand_asset(request, filename, mime):
     )
     response["Cache-Control"] = "public, max-age=86400"
     return response
+
+
+_CATEGORY_COVER_MAP = {
+    "tech": "tech.jpg",
+    "technology": "tech.jpg",
+    "hackathon": "hackathon.jpg",
+    "hackathons": "hackathon.jpg",
+    "workshop": "workshop.jpg",
+    "workshops": "workshop.jpg",
+    "design": "workshop.jpg",
+    "music": "music.jpg",
+    "cultural": "cultural.jpg",
+    "arts": "cultural.jpg",
+    "dance": "cultural.jpg",
+    "film": "cultural.jpg",
+    "sports": "sports.jpg",
+    "games": "sports.jpg",
+    "competition": "sports.jpg",
+    "competitions": "sports.jpg",
+    "seminar": "seminar.jpg",
+    "seminars": "seminar.jpg",
+    "academics": "seminar.jpg",
+    "careers": "seminar.jpg",
+    "socialfest": "social-fest.jpg",
+    "social-fest": "social-fest.jpg",
+    "social": "social-fest.jpg",
+    "fest": "social-fest.jpg",
+    "festivals": "social-fest.jpg",
+}
+
+
+def cover_asset(request, slug):
+    from pathlib import Path
+    from django.http import FileResponse
+
+    filename = _CATEGORY_COVER_MAP.get(slug.lower(), "social-fest.jpg")
+    path = Path(__file__).parent / "assets" / "covers" / filename
+    response = FileResponse(path.open("rb"), content_type="image/jpeg")
+    response["Cache-Control"] = "public, max-age=86400"
+    return response

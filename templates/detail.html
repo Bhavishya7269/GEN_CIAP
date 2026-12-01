@@ -6,7 +6,7 @@
 <a class="back-link" href="/#events">{% include "components/icon.html" with name="arrow-left" %} Back to all events</a>
 
 <section class="event-banner art-{{ event.category|slugify }}">
-  <img class="event-banner-img" src="{% if event.image_url %}{{ event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ event.category|urlencode }}{% endif %}" alt="{{ event.image_alt|default:event.title }}" loading="eager">
+  <img class="event-banner-img" src="{% if event.image_url and event.image_source != 'fallback' %}{{ event.image_url }}{% else %}{% url 'category_cover' event.category|slugify|default:'other' %}{% endif %}" alt="{{ event.image_alt|default:event.title }}" loading="eager">
   <span class="cover-art" aria-hidden="true"></span>
   <span class="badge">{{ event.category }}</span>
   <h1>{{ event.title }}</h1>

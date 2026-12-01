@@ -25,7 +25,7 @@
       {% for seat in seats %}
       <div class="feed-item">
         <div style="display:flex;gap:.85rem;align-items:flex-start">
-          <img src="{% if seat.event.image_url %}{{ seat.event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ seat.event.category|urlencode }}&amp;title={{ seat.event.title|urlencode }}{% endif %}" alt="{{ seat.event.image_alt|default:'Illustration for the '|add:seat.event.category|add:' event '|add:seat.event.title }}" width="80" height="54" loading="lazy" style="width:5rem;height:3.4rem;object-fit:cover;border-radius:.5rem;flex-shrink:0">
+          <img src="{% if seat.event.image_url and seat.event.image_source != 'fallback' %}{{ seat.event.image_url }}{% else %}{% url 'category_cover' seat.event.category|slugify|default:'other' %}{% endif %}" alt="{{ seat.event.image_alt|default:'Illustration for the '|add:seat.event.category|add:' event '|add:seat.event.title }}" width="80" height="54" loading="lazy" style="width:5rem;height:3.4rem;object-fit:cover;border-radius:.5rem;flex-shrink:0">
           <div style="flex:1;min-width:0">
             <div class="feed-item-head">
               <strong><a href="{% url 'detail' seat.event_id %}">{{ seat.event.title }}</a></strong>

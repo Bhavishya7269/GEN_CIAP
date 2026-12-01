@@ -24,11 +24,9 @@
   </div>
 
   <article class="event-pass" aria-label="Event registration pass">
-    {% if event.image_url %}
     <div class="pass-cover">
-      <img src="{{ event.image_url }}" alt="{{ event.image_alt|default:event.title }}" loading="lazy">
+      <img src="{% if event.image_url and event.image_source != 'fallback' %}{{ event.image_url }}{% else %}{% url 'category_cover' event.category|slugify|default:'other' %}{% endif %}" alt="{{ event.image_alt|default:event.title }}" loading="lazy">
     </div>
-    {% endif %}
     <div class="pass-main">
       <div class="pass-top">
         <span class="badge">{{ event.category }}</span>

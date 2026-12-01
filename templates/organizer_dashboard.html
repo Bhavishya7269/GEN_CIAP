@@ -39,7 +39,7 @@
       <tr>
         <td>
           <div style="display:flex;align-items:center;gap:.65rem">
-            <img src="{% if event.image_url %}{{ event.image_url }}{% else %}{% url 'fallback_preview' %}?category={{ event.category|urlencode }}&amp;title={{ event.title|urlencode }}{% endif %}" alt="{{ event.image_alt|default:'Illustration for the '|add:event.category|add:' event '|add:event.title }}" width="64" height="40" loading="lazy" style="width:4rem;height:2.5rem;object-fit:cover;border-radius:.4rem;flex-shrink:0">
+            <img src="{% if event.image_url and event.image_source != 'fallback' %}{{ event.image_url }}{% else %}{% url 'category_cover' event.category|slugify|default:'other' %}{% endif %}" alt="{{ event.image_alt|default:'Illustration for the '|add:event.category|add:' event '|add:event.title }}" width="64" height="40" loading="lazy" style="width:4rem;height:2.5rem;object-fit:cover;border-radius:.4rem;flex-shrink:0">
             <div>
               <strong><a href="{% url 'detail' event.pk %}">{{ event.title }}</a></strong><br>
               <small class="muted">{{ event.venue }} · {{ event.image_source|default:"fallback" }}</small>
